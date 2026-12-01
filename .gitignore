@@ -1,0 +1,6 @@
+.env
+node_modules/
+*.log
+data/*.json
+!data/inventory.example.json
+bun.lockb

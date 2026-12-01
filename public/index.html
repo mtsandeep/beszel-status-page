@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>vpsfx — infrastructure field notes</title>
+    <meta name="description" content="Public inventory of the boxes behind the projects: specs, where they run, what they cost, when they renew." />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/vendor/tippy.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2305080a'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='18' fill='%233dff9e' text-anchor='middle'%3E%3E%3C/text%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <canvas id="rain" aria-hidden="true"></canvas>
+    <div class="scanlines" aria-hidden="true"></div>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <main class="wrap">
+      <header class="hero">
+        <span id="whoami" class="op-badge" hidden>operator</span>
+        <pre class="logo" aria-label="vpsfx">
+ ██╗   ██╗██████╗ ███████╗███████╗██╗  ██╗
+ ██║   ██║██╔══██╗██╔════╝██╔════╝╚██╗██╔╝
+ ██║   ██║██████╔╝███████╗█████╗   ╚███╔╝
+ ╚██╗ ██╔╝██╔═══╝ ╚════██║██╔══╝   ██╔██╗
+  ╚████╔╝ ██║     ███████║██║     ██╔╝ ██╗
+   ╚═══╝  ╚═╝     ╚══════╝╚═╝     ╚═╝  ╚═╝</pre>
+
+        <div class="prompt">
+          <span class="user">root@vpsfx</span><span class="dim">:</span><span class="path">~</span><span class="dim">$</span>
+          <span id="typed" class="typed"></span><span class="caret">█</span>
+        </div>
+
+        <p class="tagline" id="tagline">infrastructure field notes</p>
+      </header>
+
+      <section class="readout" id="readout" aria-label="fleet totals">
+        <div class="ro" data-k="nodes"><span class="ro-k">nodes</span><span class="ro-v" id="t-nodes">—</span></div>
+        <div class="ro" data-k="vcpu"><span class="ro-k">vcpu</span><span class="ro-v" id="t-vcpu">—</span></div>
+        <div class="ro" data-k="ram"><span class="ro-k">ram</span><span class="ro-v" id="t-ram">—</span></div>
+        <div class="ro" data-k="disk"><span class="ro-k">disk</span><span class="ro-v" id="t-disk">—</span></div>
+        <div class="ro" data-k="spend"><span class="ro-k">spend / mo</span><span class="ro-v" id="t-spend">—</span></div>
+        <div class="ro" data-k="renew"><span class="ro-k">next renewal</span><span class="ro-v" id="t-renew">—</span></div>
+      </section>
+
+      <div class="sectionbar">
+        <span class="bar"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="1" y="6.4" width="2" height="4.6"/><rect x="5" y="3.2" width="2" height="7.8"/><rect x="9" y="1" width="2" height="10"/></svg></span> FLEET <span id="fleet-count" class="dim"></span>
+        <span class="rule"></span>
+        <input
+          id="search"
+          class="search"
+          type="search"
+          placeholder="find node…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="filter nodes by name"
+        />
+        <div class="viewtoggle" role="group" aria-label="view mode">
+          <button type="button" class="vt active" data-view="grid" title="grid view" aria-label="grid view"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="1.2" y="1.2" width="4.1" height="4.1"/><rect x="6.7" y="1.2" width="4.1" height="4.1"/><rect x="1.2" y="6.7" width="4.1" height="4.1"/><rect x="6.7" y="6.7" width="4.1" height="4.1"/></svg></button>
+          <button type="button" class="vt" data-view="list" title="list view" aria-label="list view"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="1.2" y="2.1" width="9.6" height="1.7"/><rect x="1.2" y="5.15" width="9.6" height="1.7"/><rect x="1.2" y="8.2" width="9.6" height="1.7"/></svg></button>
+        </div>
+      </div>
+
+      <section class="grid" id="grid" aria-live="polite">
+        <div class="loading">connecting<span class="dots">...</span></div>
+      </section>
+
+      <footer class="foot" id="foot" hidden>
+        <div class="foot-links">
+          <a id="hub-link" class="ghost-btn" href="#" rel="noopener"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M4.6 2.6 8 6l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> live metrics &amp; charts</a>
+          <a id="console-link" class="ghost-btn" href="/admin"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M4.6 2.6 8 6l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> operator console</a>
+        </div>
+        <p class="dim small">
+          specs are the public facts · live load is a snapshot, refreshed every 60s · history lives in Beszel
+        </p>
+        <p class="dim small" id="stamp"></p>
+      </footer>
+      <p class="foot-credit">
+        powered by
+        <a id="beszel-credit" href="https://beszel.dev" target="_blank" rel="noopener">beszel</a><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7 2.2h3.4V5.6M10.4 2.2 5 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 7.9v1.9a1 1 0 0 1-1 1H2.3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </p>
+    </main>
+
+    <div id="yabs" class="modal-backdrop" hidden>
+      <div class="modal m-wide" role="dialog" aria-modal="true" aria-labelledby="yabs-title">
+        <div class="modal-head">
+          <h2 class="modal-title" id="yabs-title">yabs</h2>
+          <button type="button" class="modal-x" data-yabs="close" aria-label="close"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.2 3.2 8.8 8.8M8.8 3.2 3.2 8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="yabs-tabscroll">
+          <div class="yabs-tabs" id="yabs-tabs"></div>
+          <div class="ytab-menuwrap">
+            <button type="button" class="ytab-more" aria-haspopup="true" aria-expanded="false" hidden>
+              <span class="ytab-more-dots">···</span><span class="ytab-more-count"></span>
+            </button>
+            <div class="ytab-menu" hidden></div>
+          </div>
+        </div>
+        <div class="yabs-body" id="yabs-body"></div>
+      </div>
+    </div>
+
+    <script src="/vendor/popper.min.js"></script>
+    <script src="/vendor/tippy.umd.min.js"></script>
+    <script src="/ytabs.js"></script>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

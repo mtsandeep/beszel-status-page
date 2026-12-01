@@ -1,0 +1,15 @@
+{
+  "name": "vpsfx",
+  "version": "0.1.0",
+  "description": "Public inventory page and private operator console for a small VPS fleet, fed by Beszel.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "bun --hot server.ts",
+    "start": "bun server.ts",
+    "smoke": "bun scripts/smoke.ts"
+  },
+  "engines": {
+    "bun": ">=1.1"
+  }
+}

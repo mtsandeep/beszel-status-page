@@ -1,0 +1,58 @@
+/** Public, anonymous-facing endpoints: everything the dashboard needs. */
+import * as beszel from "../beszel.ts";
+import * as store from "../store.ts";
+import * as yabs from "../yabs.ts";
+import { isAdmin } from "../auth.ts";
+import { json } from "../http.ts";
+import { BESZEL_PROJECT_URL } from "../config.ts";
+import { buildTotals, matchLive, publicNode } from "../view.ts";
+import { mockInventory } from "../mock.ts";
+import type { Node } from "../store.ts";
+
+const byLabel = (a: Node, b: Node) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+
+export async function handlePublic(req: Request, path: string) {
+  if (path === "/api/health") {
+    const snap = await beszel.snapshot();
+    return json({ ok: true, mode: snap.mock ? "mock" : "live" });
+  }
+
+  if (path === "/api/summary") {
+    const [inv, snap] = await Promise.all([store.load(), beszel.snapshot()]);
+    const authed = isAdmin(req);
+    const source = snap.mock && !inv.nodes.length ? mockInventory(snap.systems) : inv.nodes;
+    // alphabetical everywhere the inventory is read
+    const visible = source.filter((n) => !n.hidden).sort(byLabel);
+    const yabsCounts = await yabs.countBySlug();
+    const nodes = visible.map((n) =>
+      publicNode(n, matchLive(n, snap.systems), beszel.hubUrl(), authed, yabsCounts[n.slug] || 0),
+    );
+
+    return json({
+      meta: { tagline: inv.meta.tagline },
+      mode: snap.mock ? "mock" : snap.ok ? "live" : "degraded",
+      authed,
+      beszel: {
+        ok: snap.ok,
+        at: snap.at,
+        link: BESZEL_PROJECT_URL,
+        ...(authed ? { hub: beszel.hubUrl() || null } : {}),
+      },
+      totals: buildTotals(visible, snap.systems),
+      nodes,
+    });
+  }
+
+  // benchmark reports are addressed by an opaque hash, never by the node slug
+  if (path.startsWith("/api/yabs/")) {
+    const handle = decodeURIComponent(path.slice("/api/yabs/".length));
+    const inv = await store.load();
+    const node = inv.nodes.find((n) => !n.hidden && yabs.pubId(n.slug) === handle);
+    if (!node) return json({ error: "not found" }, 404);
+    const runs = await yabs.listFor(node.slug);
+    if (!runs.length) return json({ error: "not found" }, 404);
+    return json({ label: node.label, runs });
+  }
+
+  return null;
+}

@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "title": "vpsfx",
+    "tagline": "infrastructure field notes",
+    "updated": "2026-01-01T00:00:00.000Z"
+  },
+  "nodes": [
+    {
+      "slug": "example-ovh-singapore",
+      "label": "example ovh singapore",
+      "provider": "OVH",
+      "plan": "VPS-2",
+      "location": "Singapore",
+      "os": "Debian GNU/Linux 13",
+      "cpu": "2 vCPU / 2 thr",
+      "ram": "3.8 GB",
+      "disk": "40 GB NVMe",
+      "bandwidth": "1 Gbit unmetered",
+      "price": 600,
+      "currency": "INR",
+      "cycle": "monthly",
+      "renewsOn": "2026-02-01",
+      "purpose": "app + CI runner",
+      "notes": [
+        {
+          "id": "n1",
+          "text": "example private note \u2014 never served to the public page",
+          "at": "2026-01-01"
+        }
+      ]
+    },
+    {
+      "slug": "example-netcup-nuremberg",
+      "label": "example netcup nuremberg",
+      "provider": "Netcup",
+      "plan": "RS 8000",
+      "location": "Nuremberg",
+      "os": "Ubuntu 24.04 LTS",
+      "cpu": "4 vCPU / 8 thr",
+      "ram": "7.8 GB",
+      "disk": "256 GB NVMe",
+      "bandwidth": "32 TB @ 1 Gbit",
+      "price": 8000,
+      "currency": "INR",
+      "cycle": "yearly",
+      "renewsOn": "2026-06-01",
+      "purpose": "primary box"
+    },
+    {
+      "slug": "example-vultr-mumbai",
+      "label": "example vultr mumbai",
+      "provider": "Vultr",
+      "plan": "Cloud 512",
+      "location": "Mumbai",
+      "os": "Ubuntu 24.04 LTS",
+      "cpu": "1 vCPU / 1 thr",
+      "ram": "512 MB",
+      "disk": "10 GB NVMe",
+      "bandwidth": "500 GB @ 1 Gbit",
+      "price": 300,
+      "currency": "INR",
+      "cycle": "monthly",
+      "renewsOn": "2026-01-20",
+      "purpose": "demo box"
+    }
+  ]
+}
