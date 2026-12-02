@@ -5,6 +5,30 @@ import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } fro
 let SAVED = null;
 let LIMITS = { chars: 4000, lines: 24, cols: 200 };
 
+/** one checkbox per group the server says is publishable; ids come from there so
+ *  the two can never disagree about what exists */
+function renderVis(fields, values) {
+  $("#vis-list").innerHTML = fields
+    .map(
+      (f) => `<label class="visrow">
+        <input type="checkbox" data-vis="${esc(f.id)}"${values?.[f.id] ? " checked" : ""} />
+        <span class="vislabel">${esc(f.label)}</span>
+        <span class="vishint">${esc(f.hint)}</span>
+      </label>`,
+    )
+    .join("");
+}
+
+/** the whole map, so a save is explicit about every group rather than patching one */
+const visPayload = () =>
+  Object.fromEntries([...document.querySelectorAll("[data-vis]")].map((el) => [el.dataset.vis, el.checked]));
+
+const setVis = (values) => {
+  document.querySelectorAll("[data-vis]").forEach((el) => {
+    el.checked = Boolean(values?.[el.dataset.vis]);
+  });
+};
+
 const mode = () => ($("#logo-custom").checked ? "custom" : "auto");
 
 /** show the textarea only in custom mode, and say what the panel is doing */
@@ -46,6 +70,7 @@ function fill(res) {
     tagline: res.tagline || "",
     theme: res.theme || "",
     logo: { mode: res.logo?.mode || "auto", custom: res.logo?.custom || "" },
+    public: { ...(res.public || {}) },
   };
   if (res.logoLimits) LIMITS = res.logoLimits;
 
@@ -64,6 +89,8 @@ function fill(res) {
     sel.dataset.fx = JSON.stringify(Object.fromEntries(res.themes.map((t) => [t.id, t.fx])));
   }
   sel.value = SAVED.theme;
+
+  if (Array.isArray(res.publicFields)) renderVis(res.publicFields, res.public);
   $("#settings-hint").textContent = res.updated ? `last saved ${new Date(res.updated).toLocaleString()}` : "";
   $("#logo-saved").textContent = res.logo?.mode ? `saved · ${res.logo.mode}` : "";
 
@@ -106,6 +133,7 @@ $("#settings-revert").addEventListener("click", () => {
   $("#set-title").value = SAVED.title;
   $("#set-tagline").value = SAVED.tagline;
   $("#set-theme").value = SAVED.theme;
+  setVis(SAVED.public);
   preview();
   $("#settings-hint").textContent = "reverted (not saved)";
 });
@@ -115,11 +143,12 @@ $("#settings-save").addEventListener("click", async () => {
   const hint = $("#settings-hint");
   btn.disabled = true;
   hint.textContent = "saving…";
-  // title / tagline / theme only — the logo panel owns its own save
+  // title / tagline / theme / visibility — the logo panel owns its own save
   const body = {
     title: $("#set-title").value.trim(),
     tagline: $("#set-tagline").value.trim(),
     theme: $("#set-theme").value,
+    public: visPayload(),
   };
   const res = await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) });
   btn.disabled = false;
@@ -130,6 +159,7 @@ $("#settings-save").addEventListener("click", async () => {
   SAVED.title = res.title;
   SAVED.tagline = res.tagline;
   SAVED.theme = res.theme;
+  if (res.public) SAVED.public = { ...res.public };
   document.title = [res.title, res.tagline].filter(Boolean).join(" — ");
   hint.textContent = `saved · ${res.theme}`;
   toast("site saved");

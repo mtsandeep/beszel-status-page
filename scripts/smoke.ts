@@ -52,7 +52,7 @@ r = await call("/api/admin/nope");           ok("admin unknown route", `${r.stat
 // settings: read, reject bad input, save the current values back unchanged
 r = await call("/api/admin/settings");
 ok("settings read", `${r.status} title=${r.j.title} theme=${r.j.theme} themes=${r.j.themes?.length}`);
-const keep = { title: r.j.title, tagline: r.j.tagline, theme: r.j.theme, logo: r.j.logo };
+const keep = { title: r.j.title, tagline: r.j.tagline, theme: r.j.theme, logo: r.j.logo, public: r.j.public };
 r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, theme: "neon" }) });
 ok("settings bad theme", `${r.status} ${JSON.stringify(r.j)}`);
 r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, title: "" }) });
@@ -61,6 +61,20 @@ r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify(keep
 ok("settings save", `${r.status} ${r.j.theme}`);
 r = await call("/api/admin/settings", { method: "GET" });
 ok("settings persisted", `${r.j.title === keep.title && r.j.theme === keep.theme}`);
+
+// visibility: an unpublished group leaves the payload, it is not merely hidden
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, public: { pricing: false, renewals: false, plans: false, benchmarks: false } }) });
+ok("settings visibility save", `${r.status} ${JSON.stringify(r.j.public)}`);
+let vis = await call("/api/summary");
+const leak = (vis.j.nodes || []).filter((n: any) => n.price != null || n.daysToRenewal != null || n.provider != null || n.yabsId);
+ok("private fields absent", `${leak.length === 0} monthly=${JSON.stringify(vis.j.totals?.monthly)} next=${vis.j.totals?.nextRenewalDays}`);
+ok("summary reports show map", `${JSON.stringify(vis.j.meta?.show)}`);
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, public: { ...keep.public, secrets: true } }) });
+ok("visibility rejects unknown", `${r.status}`);
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify(keep) });
+ok("visibility restored", `${JSON.stringify(r.j.public) === JSON.stringify(keep.public)}`);
+vis = await call("/api/summary");
+ok("published again", `${(vis.j.nodes || []).filter((n: any) => n.price != null).length} priced`);
 
 // logo: one renderer serves the page and the settings preview
 r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ title: "vpsfx", mode: "auto" }) });

@@ -135,6 +135,30 @@ in the client.
 `data-fx` and the `<title>` while serving `index.html`, so the first paint is
 already the saved theme — no flash of the default and no localStorage involved.
 
+### What the public page may show
+
+Four groups are switchable in `/admin/settings`, stored as `meta.public`:
+
+| Field | Covers | Fresh install |
+|---|---|---|
+| `pricing` | unit price, currency, billing cycle, the spend tile | **off** |
+| `renewals` | days until renewal per node, the next-renewal tile | **off** |
+| `plans` | provider, plan and location line on each card | on |
+| `benchmarks` | public YABS reports, addressed by hash | on |
+
+Money and contract dates are opt-in: `data/inventory.example.json` ships with
+`{"pricing": false, "renewals": false}`, so a first run never publishes what its
+operator pays. An inventory written before this setting existed has no
+`meta.public` key and keeps publishing everything — no install changes behaviour
+on upgrade.
+
+**Unpublished means absent, not hidden.** `publicNode()` nulls the fields out of
+the payload, the totals drop the spend and renewal figures, and `/api/yabs/:hash`
+returns 404 — a handle you cannot see is also a handle you cannot fetch. The
+client reads `meta.show` so it removes the tiles and chips instead of rendering
+"—", and always-private things (notes, nodes marked `hidden` in the console) stay
+private regardless of these switches.
+
 ## Themes
 
 A theme is a block of variables in `public/themes.css` plus one entry in

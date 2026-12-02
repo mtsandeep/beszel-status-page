@@ -185,6 +185,8 @@ body {
 
 .readout {
   display: grid;
+  /* one row, N equal columns: N is the number of tiles the operator publishes,
+     set as data-count by renderReadout(), so a hidden tile leaves no empty track */
   grid-template-columns: repeat(6, 1fr);
   border: var(--line-w) solid var(--line);
   background: var(--panel);
@@ -194,6 +196,9 @@ body {
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
 }
+/* the tiles are built by JS from the payload; reserving the height keeps the
+   page from jumping between first paint and the first summary */
+.readout:empty { min-height: 81px; }
 .readout::before {
   /* lowercase on purpose: nobody types `df -h` in caps */
   content: "df -h /fleet";
@@ -206,6 +211,10 @@ body {
   color: var(--dimmer);
   letter-spacing: 0.1em;
 }
+.readout[data-count="5"] { grid-template-columns: repeat(5, 1fr); }
+.readout[data-count="4"] { grid-template-columns: repeat(4, 1fr); }
+.readout[data-count="3"] { grid-template-columns: repeat(3, 1fr); }
+.readout[data-count="2"] { grid-template-columns: repeat(2, 1fr); }
 .ro {
   padding: 16px 14px 14px;
   border-right: 1px dashed var(--line);
@@ -1050,18 +1059,29 @@ body {
 /* --------------------------------------------------------------- responsive */
 
 @media (max-width: 900px) {
-  .readout { grid-template-columns: repeat(3, 1fr); }
+  /* wrapping: flex so every row divides the width evenly — with grid a short
+     last row leaves empty tracks, and 4 or 5 published tiles would look broken.
+     Row separators are border-TOP, so the final row never doubles the frame. */
+  .readout,
+  .readout[data-count] { display: flex; flex-wrap: wrap; }
+  .ro { flex: 1 1 calc(100% / 3); border-top: 1px dashed var(--line); }
+  .ro:nth-child(-n + 3) { border-top: 0; }
   .ro:nth-child(3n) { border-right: 0; }
-  .ro:nth-child(-n + 3) { border-bottom: 1px dashed var(--line); }
 }
 
 @media (max-width: 620px) {
   .wrap { padding: 26px 14px 60px; }
   .logo { font-size: 7px; }
   .grid { grid-template-columns: 1fr; }
-  .readout { grid-template-columns: repeat(2, 1fr); }
+  .ro { flex-basis: calc(100% / 2); }
+  /* two per row here, so the first row is 1-2 — the 900px block exempts 1-3 and
+     must be undone for the third tile, which now starts the second row */
+  .ro:nth-child(-n + 2) { border-top: 0; }
+  .ro:nth-child(n + 3) { border-top: 1px dashed var(--line); }
+  /* row ends here are every 2nd tile, not every 3rd: undo the 900px rule, which
+     would otherwise strip the divider after tile 3 while it sits mid-row */
+  .ro:nth-child(3n) { border-right: 1px dashed var(--line); }
   .ro:nth-child(2n) { border-right: 0; }
-  .ro:nth-child(-n + 4) { border-bottom: 1px dashed var(--line); }
   .ro-v { font-size: 17px; }
 }
 
@@ -1126,6 +1146,42 @@ body {
 .admin-sub { font-size: 12px; color: var(--dim); margin: 0; }
 
 .rowbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* visibility checklist: tick what the public page may show */
+.vislist { display: grid; gap: 2px; }
+.visrow {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 0.9fr) 2fr;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: var(--line-w) solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.visrow:hover { border-color: var(--line); background: var(--well); }
+.visrow input { accent-color: var(--green); width: 13px; height: 13px; margin: 0; cursor: pointer; }
+/* matches the field labels above (muted, uppercase); a ticked row lifts to ink */
+.vislabel {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+.visrow:has(input:checked) .vislabel { color: var(--ink); }
+.vishint {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+  text-transform: none;
+  letter-spacing: 0;
+}
+@media (max-width: 620px) {
+  .visrow { grid-template-columns: auto 1fr; }
+  .vishint { grid-column: 2; }
+}
 
 /* logo source switch — two states, one visible field */
 .modebar {

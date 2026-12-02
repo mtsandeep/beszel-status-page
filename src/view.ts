@@ -6,7 +6,7 @@
 import * as beszel from "./beszel.ts";
 import * as store from "./store.ts";
 import * as yabs from "./yabs.ts";
-import { DEFAULT_CURRENCY } from "./config.ts";
+import { DEFAULT_CURRENCY, PUBLIC_ALL, type PublicMap } from "./config.ts";
 import { fmtMem, round1, vcpuOf, gbOf } from "./format.ts";
 import type { Node } from "./store.ts";
 
@@ -24,7 +24,14 @@ export function matchLive(node: Node, live: beszel.LiveSystem[]) {
   );
 }
 
-export function publicNode(node: Node, live: beszel.LiveSystem | null, hub: string, authed: boolean, yabsCount = 0) {
+export function publicNode(
+  node: Node,
+  live: beszel.LiveSystem | null,
+  hub: string,
+  authed: boolean,
+  yabsCount = 0,
+  show: PublicMap = PUBLIC_ALL,
+) {
   const d = live?.details;
 
   // one "disk" for the page, several volumes behind it: root first, then the
@@ -95,22 +102,38 @@ export function publicNode(node: Node, live: beszel.LiveSystem | null, hub: stri
     diskTotalAllGB: diskTotal || null,
     diskUsedAllGB: diskUsed || null,
   };
+  // unpublished groups are removed outright — a null still tells the visitor
+  // the field exists (and that a currency, a cycle or a vendor does too)
+  if (!show.plans) {
+    delete out.provider;
+    delete out.plan;
+    delete out.location;
+  }
+  if (!show.pricing) {
+    delete out.price;
+    delete out.currency;
+    delete out.cycle;
+  }
+  if (!show.renewals) delete out.daysToRenewal;
+
   if (authed) out.beszelUrl = live ? `${hub}/system/${live.id}` : hub || null;
   // a benchmark handle exists only when there is something to show, and it is a
   // hash — the client fetches runs without learning the slug
-  if (yabsCount > 0) {
+  if (yabsCount > 0 && show.benchmarks) {
     out.yabsId = yabs.pubId(node.slug);
     out.yabsCount = yabsCount;
   }
   return out;
 }
 
-/** Fleet totals for the readout strip. */
-export function buildTotals(visible: Node[], live: beszel.LiveSystem[]) {
+/** Fleet totals for the readout strip; money and dates follow the same flags. */
+export function buildTotals(visible: Node[], live: beszel.LiveSystem[], show: PublicMap = PUBLIC_ALL) {
   const currencies: Record<string, number> = {};
-  for (const n of visible) {
-    const currency = n.currency || DEFAULT_CURRENCY;
-    currencies[currency] = (currencies[currency] || 0) + store.monthlyCost(n);
+  if (show.pricing) {
+    for (const n of visible) {
+      const currency = n.currency || DEFAULT_CURRENCY;
+      currencies[currency] = (currencies[currency] || 0) + store.monthlyCost(n);
+    }
   }
   const matched = visible.map((n) => matchLive(n, live));
   return {
@@ -125,10 +148,11 @@ export function buildTotals(visible: Node[], live: beszel.LiveSystem[]) {
       ),
     ),
     monthly: Object.fromEntries(Object.entries(currencies).map(([c, v]) => [c, Math.round(v)])),
-    nextRenewalDays:
-      visible
-        .map((n) => store.daysUntil(n.renewsOn))
-        .filter((d): d is number => typeof d === "number" && d >= 0)
-        .sort((a, b) => a - b)[0] ?? null,
+    nextRenewalDays: show.renewals
+      ? visible
+          .map((n) => store.daysUntil(n.renewsOn))
+          .filter((d): d is number => typeof d === "number" && d >= 0)
+          .sort((a, b) => a - b)[0] ?? null
+      : null,
   };
 }

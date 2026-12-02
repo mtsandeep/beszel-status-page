@@ -272,6 +272,8 @@ const uptimeLabel = (days) => {
 /* ----------------------------------------------------------------- render */
 let AUTHED = false;
 let LAST = null;
+/** what the operator publishes; the server sends it with every summary */
+let SHOW = { pricing: true, renewals: true, plans: true, benchmarks: true };
 let SEARCH = "";
 let VIEW = localStorage.getItem("vpsfx-view") === "list" ? "list" : "grid";
 /** true until the fleet has been painted once, so only the first paint animates */
@@ -435,8 +437,9 @@ function card(n, i) {
     spec("os", "os", n.os),
   ].join("");
 
-  const renewal =
-    n.daysToRenewal == null
+  const renewal = !SHOW.renewals
+    ? ""
+    : n.daysToRenewal == null
       ? `<span class="renew">renewal --</span>`
       : `<span class="renew ${n.daysToRenewal <= 7 ? "crit" : n.daysToRenewal <= 30 ? "warn" : ""}">renew ${
           n.daysToRenewal <= 0 ? "due" : "T-" + n.daysToRenewal + "d"
@@ -468,12 +471,16 @@ function card(n, i) {
       </span>
     </div>
 
-    <div class="card-sub">
+    ${
+      SHOW.plans
+        ? `<div class="card-sub">
       ${n.provider ? `<span>${esc(n.provider)}</span>` : ""}
       ${n.plan ? `<span class="sep">·</span><span>${esc(n.plan)}</span>` : ""}
       ${n.location ? `<span class="sep">·</span><span>${esc(n.location)}</span>` : ""}
       ${!n.provider && !n.location ? `<span class="dim">unclassified</span>` : ""}
-    </div>
+    </div>`
+        : ""
+    }
 
     ${specs ? `<dl class="specs">${specs}</dl>` : ""}
     <div class="meters">
@@ -495,7 +502,7 @@ function card(n, i) {
     ${n.purpose ? `<p class="purpose">// ${esc(n.purpose)}</p>` : ""}
 
     <div class="card-foot">
-      <span>${alive && up ? `<span class="dim">up</span> ${up} · ` : ""}${renewal}</span>
+      <span>${[alive && up ? `<span class="dim">up</span> ${up}` : "", renewal].filter(Boolean).join(" · ")}</span>
       <span>${price}</span>
       ${
         // the foot row is only a row in list view; the purpose follows the
@@ -515,23 +522,40 @@ function card(n, i) {
   </article>`;
 }
 
+/**
+ * The readout strip is rebuilt from the payload every refresh, so an unpublished
+ * tile is absent from the DOM rather than hidden: the row then has exactly as
+ * many cells as it renders, and `data-count` lets CSS divide the width evenly.
+ */
+function renderReadout(t) {
+  const spend = Object.entries(t.monthly || {});
+  const tiles = [
+    { k: "nodes", label: "nodes", v: `${t.online}/${t.nodes}` },
+    { k: "vcpu", label: "vcpu", v: t.vcpu || "—" },
+    { k: "ram", label: "ram", v: t.ramGB ? `${t.ramGB}<small> GB</small>` : "—" },
+    {
+      k: "disk",
+      label: "disk",
+      v: t.diskGB ? (t.diskGB >= 1024 ? `${(t.diskGB / 1024).toFixed(1)}<small> TB</small>` : `${t.diskGB}<small> GB</small>`) : "—",
+    },
+    SHOW.pricing ? { k: "spend", label: "spend / mo", v: spend.length ? spend.map(([c, v]) => money(v, c)).join(" <small>+</small> ") : "—" } : null,
+    SHOW.renewals ? { k: "renew", label: "next renewal", v: t.nextRenewalDays == null ? "—" : `${t.nextRenewalDays}<small> days</small>` } : null,
+  ].filter(Boolean);
+
+  const box = $("#readout");
+  if (!box) return;
+  box.dataset.count = String(tiles.length);
+  box.innerHTML = tiles
+    .map((x) => `<div class="ro" data-k="${x.k}"><span class="ro-k">${x.label}</span><span class="ro-v">${x.v}</span></div>`)
+    .join("");
+}
+
 function outlet(summary) {
   AUTHED = Boolean(summary.authed);
   LAST = summary;
+  SHOW = { ...SHOW, ...(summary.meta?.show || {}) };
 
-  $("#t-nodes").textContent = `${summary.totals.online}/${summary.totals.nodes}`;
-  $("#t-vcpu").textContent = summary.totals.vcpu || "—";
-  $("#t-ram").innerHTML = summary.totals.ramGB ? `${summary.totals.ramGB}<small> GB</small>` : "—";
-  $("#t-disk").innerHTML = summary.totals.diskGB
-    ? summary.totals.diskGB >= 1024
-      ? `${(summary.totals.diskGB / 1024).toFixed(1)}<small> TB</small>`
-      : `${summary.totals.diskGB}<small> GB</small>`
-    : "—";
-  const spend = Object.entries(summary.totals.monthly || {});
-  $("#t-spend").innerHTML = spend.length ? spend.map(([c, v]) => `${money(v, c)}`).join(" <small>+</small> ") : "—";
-
-  const d = summary.totals.nextRenewalDays;
-  $("#t-renew").innerHTML = d == null ? "—" : `${d}<small> days</small>`;
+  renderReadout(summary.totals || {});
 
   // re-apply only if the theme changed while this tab was open (settings save)
   const theme = summary.meta?.theme;

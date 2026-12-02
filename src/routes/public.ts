@@ -23,9 +23,10 @@ export async function handlePublic(req: Request, path: string) {
     const source = snap.mock && !inv.nodes.length ? mockInventory(snap.systems) : inv.nodes;
     // alphabetical everywhere the inventory is read
     const visible = source.filter((n) => !n.hidden).sort(byLabel);
+    const show = inv.meta.public;
     const yabsCounts = await yabs.countBySlug();
     const nodes = visible.map((n) =>
-      publicNode(n, matchLive(n, snap.systems), beszel.hubUrl(), authed, yabsCounts[n.slug] || 0),
+      publicNode(n, matchLive(n, snap.systems), beszel.hubUrl(), authed, yabsCounts[n.slug] || 0, show),
     );
 
     return json({
@@ -34,6 +35,8 @@ export async function handlePublic(req: Request, path: string) {
         tagline: inv.meta.tagline,
         theme: inv.meta.theme,
         themeFx: THEME_FX[isTheme(inv.meta.theme) ? inv.meta.theme : DEFAULT_THEME],
+        // so the client can drop the tiles and chips instead of rendering "—"
+        show,
       },
       mode: snap.mock ? "mock" : snap.ok ? "live" : "degraded",
       authed,
@@ -43,7 +46,7 @@ export async function handlePublic(req: Request, path: string) {
         link: BESZEL_PROJECT_URL,
         ...(authed ? { hub: beszel.hubUrl() || null } : {}),
       },
-      totals: buildTotals(visible, snap.systems),
+      totals: buildTotals(visible, snap.systems, show),
       nodes,
     });
   }
@@ -52,6 +55,8 @@ export async function handlePublic(req: Request, path: string) {
   if (path.startsWith("/api/yabs/")) {
     const handle = decodeURIComponent(path.slice("/api/yabs/".length));
     const inv = await store.load();
+    // unpublished benchmarks are not merely unlinked: the handle stops resolving
+    if (!inv.meta.public.benchmarks) return json({ error: "not found" }, 404);
     const node = inv.nodes.find((n) => !n.hidden && yabs.pubId(n.slug) === handle);
     if (!node) return json({ error: "not found" }, 404);
     const runs = await yabs.listFor(node.slug);

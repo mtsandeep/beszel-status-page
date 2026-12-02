@@ -2,7 +2,7 @@
 
 import { copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, isTheme } from "./config.ts";
+import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, PUBLIC_ALL, PUBLIC_IDS, isTheme, type PublicMap } from "./config.ts";
 
 /** the four specs Beszel derives for us, and the only fields an override covers */
 export const SPEC_KEYS = ["cpu", "ram", "disk", "os"] as const;
@@ -53,6 +53,8 @@ export type Meta = {
   tagline: string;
   theme: string;
   logo: Logo;
+  /** which field groups the public page may render */
+  public: PublicMap;
   updated: string | null;
 };
 
@@ -70,6 +72,7 @@ const blank = (): Inventory => ({
     tagline: "infrastructure field notes",
     theme: "matrix",
     logo: { mode: "auto", custom: "" },
+    public: { ...PUBLIC_ALL },
     updated: null,
   },
   nodes: [],
@@ -84,6 +87,12 @@ const parse = (data: any): Inventory => ({
       mode: data?.meta?.logo?.mode === "custom" ? "custom" : "auto",
       custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
     },
+    // absent in files written before the setting existed: publish everything,
+    // which is what those installs did yesterday
+    public: PUBLIC_IDS.reduce(
+      (acc, id) => ({ ...acc, [id]: typeof data?.meta?.public?.[id] === "boolean" ? data.meta.public[id] : PUBLIC_ALL[id] }),
+      {} as PublicMap,
+    ),
   },
   nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
 });
@@ -132,27 +141,34 @@ const writeRaw = async (target: string, text: string) => {
  */
 export async function load(): Promise<Inventory> {
   await mkdir(DATA_DIR, { recursive: true });
-  const file = Bun.file(FILE);
-  if (!(await file.exists())) return write(await seed());
-  const raw = await file.text();
-  try {
-    return parse(JSON.parse(raw));
-  } catch {
-    // never overwrite content we could not read: that turns a recoverable
-    // half-write into permanent loss
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const backup = FILE.replace(/\.json$/, `.corrupt-${stamp}.json`);
+  if (!(await Bun.file(FILE).exists())) return write(await seed());
+  // A read that races a write can come back short; retrying costs 120ms and
+  // saves the operator from a false "your file is corrupt" on a dev hot reload.
+  for (let attempt = 0; ; attempt++) {
+    const raw = await Bun.file(FILE).text();
     try {
-      await writeRaw(backup, raw);
-      console.warn(`! inventory.json did not parse — kept a copy at ${backup}`);
+      return parse(JSON.parse(raw));
     } catch {
-      console.warn(`! inventory.json did not parse and could not be backed up`);
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 60));
+        continue;
+      }
+      // never overwrite content we could not read: that turns a recoverable
+      // half-write into permanent loss
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const backup = FILE.replace(/\.json$/, `.corrupt-${stamp}.json`);
+      try {
+        await writeRaw(backup, raw);
+        console.warn(`! inventory.json did not parse — kept a copy at ${backup}`);
+      } catch {
+        console.warn(`! inventory.json did not parse and could not be backed up`);
+      }
+      if (raw.trim().length > 2) {
+        console.warn(`! inventory.json is unreadable (${raw.length} bytes) — refusing to reseed; fix or restore it`);
+        throw new Error(`inventory.json is unreadable — kept ${backup}, not overwriting`);
+      }
+      return write(await seed());
     }
-    if (raw.trim().length > 2) {
-      console.warn(`! inventory.json is unreadable (${raw.length} bytes) — refusing to reseed; fix or restore it`);
-      throw new Error(`inventory.json is unreadable — kept ${backup}, not overwriting`);
-    }
-    return write(await seed());
   }
 }
 

@@ -47,6 +47,42 @@ export const LOGO_MODES: LogoMode[] = ["auto", "custom"];
 export const DEFAULT_LOGO_MODE: LogoMode = "auto";
 export const isLogoMode = (v: unknown): v is LogoMode => LOGO_MODES.includes(v as LogoMode);
 
+/**
+ * What the public page is allowed to show. Money and contract dates are opt-in:
+ * a fresh install must never publish what its operator pays. Each id is one
+ * group of fields, so the settings page is a short list of checkboxes.
+ */
+export type PublicField = "pricing" | "renewals" | "plans" | "benchmarks";
+export const PUBLIC_FIELDS: { id: PublicField; label: string; hint: string }[] = [
+  {
+    id: "pricing",
+    label: "prices & spend",
+    hint: "unit price, currency, billing cycle and the spend tile",
+  },
+  {
+    id: "renewals",
+    label: "renewal dates",
+    hint: "days until each node renews and the next-renewal tile",
+  },
+  {
+    id: "plans",
+    label: "provider, plan & location",
+    hint: "the vendor line under each node name",
+  },
+  {
+    id: "benchmarks",
+    label: "benchmark reports",
+    hint: "public YABS reports, addressed by hash",
+  },
+];
+export type PublicMap = Record<PublicField, boolean>;
+export const PUBLIC_IDS = PUBLIC_FIELDS.map((f) => f.id);
+/** an inventory written before this setting existed publishes everything */
+export const PUBLIC_ALL: PublicMap = { pricing: true, renewals: true, plans: true, benchmarks: true };
+/** what the shipped example (and so a fresh clone) starts with */
+export const PUBLIC_SAFE: PublicMap = { pricing: false, renewals: false, plans: true, benchmarks: true };
+export const isPublicField = (v: unknown): v is PublicField => PUBLIC_IDS.includes(v as PublicField);
+
 export const DEFAULT_THEME: ThemeId = "matrix";
 export const isTheme = (v: unknown): v is ThemeId => THEMES.includes(v as ThemeId);
 

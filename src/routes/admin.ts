@@ -4,7 +4,16 @@ import * as store from "../store.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json } from "../http.ts";
-import { DEFAULT_THEME, THEMES, THEME_FX, LOGO_MODES, isTheme, isLogoMode } from "../config.ts";
+import {
+  DEFAULT_THEME,
+  THEMES,
+  THEME_FX,
+  LOGO_MODES,
+  PUBLIC_FIELDS,
+  isTheme,
+  isLogoMode,
+  isPublicField,
+} from "../config.ts";
 import * as logo from "../logo.ts";
 import { fmtMem } from "../format.ts";
 import { mockInventory } from "../mock.ts";
@@ -49,6 +58,8 @@ export async function handleAdmin(req: Request, path: string) {
         logo: { mode: inv.meta.logo.mode, custom: inv.meta.logo.custom },
         logoModes: LOGO_MODES,
         logoLimits: { chars: logo.MAX_CUSTOM_CHARS, lines: logo.MAX_CUSTOM_LINES, cols: logo.MAX_CUSTOM_COLS },
+        public: inv.meta.public,
+        publicFields: PUBLIC_FIELDS,
         updated: inv.meta.updated,
       });
     }
@@ -67,6 +78,16 @@ export async function handleAdmin(req: Request, path: string) {
       if (title.length > 60) return json({ error: "title is limited to 60 characters" }, 400);
       if (tagline.length > 90) return json({ error: "tagline is limited to 90 characters" }, 400);
       if (!isTheme(theme)) return json({ error: `unknown theme “${theme}”` }, 400);
+      // only the fields the caller actually sent change: the settings page sends
+      // the whole map, but a partial save must not silently unpublish the rest
+      const hasPublic = !!body.public && typeof body.public === "object";
+      const rawPublic = (hasPublic ? body.public : {}) as Record<string, unknown>;
+      const nextPublic = { ...inv.meta.public };
+      for (const [id, value] of Object.entries(rawPublic)) {
+        if (!isPublicField(id)) return json({ error: `unknown visibility field “${id}”` }, 400);
+        if (typeof value !== "boolean") return json({ error: `${id} must be true or false` }, 400);
+        nextPublic[id] = value;
+      }
       if (hasLogo) {
         if (!isLogoMode(logoMode)) return json({ error: `unknown logo mode “${logoMode}”` }, 400);
         if (logoMode === "custom" && !logoCustom.trim())
@@ -83,6 +104,7 @@ export async function handleAdmin(req: Request, path: string) {
           tagline,
           theme,
           logo: hasLogo ? { mode: logoMode as "auto" | "custom", custom: logoCustom } : inv.meta.logo,
+          public: nextPublic,
         },
       });
       return json({
@@ -91,6 +113,7 @@ export async function handleAdmin(req: Request, path: string) {
         tagline: saved.meta.tagline,
         theme: saved.meta.theme,
         logo: saved.meta.logo,
+        public: saved.meta.public,
         lines: logo.art(saved.meta).length,
       });
     }
