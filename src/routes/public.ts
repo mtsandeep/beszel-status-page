@@ -4,7 +4,7 @@ import * as store from "../store.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json } from "../http.ts";
-import { BESZEL_PROJECT_URL } from "../config.ts";
+import { BESZEL_PROJECT_URL, DEFAULT_THEME, THEME_FX, isTheme } from "../config.ts";
 import { buildTotals, matchLive, publicNode } from "../view.ts";
 import { mockInventory } from "../mock.ts";
 import type { Node } from "../store.ts";
@@ -29,7 +29,12 @@ export async function handlePublic(req: Request, path: string) {
     );
 
     return json({
-      meta: { tagline: inv.meta.tagline },
+      meta: {
+        title: inv.meta.title,
+        tagline: inv.meta.tagline,
+        theme: inv.meta.theme,
+        themeFx: THEME_FX[isTheme(inv.meta.theme) ? inv.meta.theme : DEFAULT_THEME],
+      },
       mode: snap.mock ? "mock" : snap.ok ? "live" : "degraded",
       authed,
       beszel: {

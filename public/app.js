@@ -1,16 +1,51 @@
-/* vpsfx public page — matrix rain, boot line, fleet cards */
+/* vpsfx public page — ambient effects, boot line, fleet cards */
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-/* ------------------------------------------------------------ matrix rain */
-(function rain() {
+/* ------------------------------------------------------- ambient effects */
+(function ambience() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const canvas = $("#rain");
+  if (!canvas) return;
   const ctx = canvas.getContext("2d", { alpha: true });
   const glyphs = "0123456789abcdef<>[]{}/\\$#*+-=|_".split("");
-  let cols = 0, drops = [], size = 14;
+
+  // which effect the active theme asks for; theme.js sets <html data-fx>
+  const fx = () => document.documentElement.dataset.fx || "rain";
+
+  const PALETTE = { fade: "", accent: "", spark: "", snow: "#eaf5ec" };
+  const readPalette = () => {
+    const css = getComputedStyle(document.documentElement);
+    const ch = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+    PALETTE.fade = `rgba(${ch("--bg-rgb", "4, 7, 10")}, 0.10)`;
+    PALETTE.accent = `rgba(${ch("--accent-rgb", "61, 255, 158")}, 0.38)`;
+    PALETTE.spark = `rgba(${ch("--amber-rgb", "255, 180, 84")}, 0.55)`;
+    PALETTE.snow = ch("--ink", "#eaf5ec");
+  };
+
+  let cols = 0;
+  let drops = [];
+  let flakes = [];
+  let size = 14;
+
+  function seedRain() {
+    cols = Math.ceil(innerWidth / size);
+    drops = Array.from({ length: cols }, () => Math.random() * -60);
+  }
+
+  function seedSnow() {
+    const count = Math.min(420, Math.round((innerWidth * innerHeight) / 11000));
+    flakes = Array.from({ length: count }, () => ({
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      r: 0.8 + Math.random() * 1.9,
+      vy: 0.25 + Math.random() * 0.75,
+      sway: 0.3 + Math.random() * 0.9,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  }
 
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -18,31 +53,76 @@ const esc = (s) =>
     canvas.height = innerHeight * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     size = innerWidth < 620 ? 11 : 14;
-    cols = Math.ceil(innerWidth / size);
-    drops = Array.from({ length: cols }, () => Math.random() * -60);
     ctx.font = `${size}px ui-monospace, monospace`;
+    seedRain();
+    seedSnow();
   }
-  resize();
-  addEventListener("resize", resize, { passive: true });
 
-  let last = 0;
-  function frame(t) {
-    if (t - last > 70) {
-      last = t;
-      ctx.fillStyle = "rgba(4, 7, 10, 0.10)";
+  let running = false;
+  let mode = "";
+
+  function rainFrame(t) {
+    if (!running || mode !== "rain") return;
+    if (t - rainFrame.last > 70) {
+      rainFrame.last = t;
+      ctx.fillStyle = PALETTE.fade;
       ctx.fillRect(0, 0, innerWidth, innerHeight);
       for (let i = 0; i < cols; i++) {
-        const ch = glyphs[(Math.random() * glyphs.length) | 0];
+        const glyph = glyphs[(Math.random() * glyphs.length) | 0];
         const y = drops[i] * size;
-        ctx.fillStyle = Math.random() > 0.965 ? "rgba(255, 180, 84, 0.55)" : "rgba(61, 255, 158, 0.38)";
-        ctx.fillText(ch, i * size, y);
+        ctx.fillStyle = Math.random() > 0.965 ? PALETTE.spark : PALETTE.accent;
+        ctx.fillText(glyph, i * size, y);
         if (y > innerHeight && Math.random() > 0.985) drops[i] = 0;
         else drops[i] += 1;
       }
     }
-    requestAnimationFrame(frame);
+    requestAnimationFrame(rainFrame);
   }
-  requestAnimationFrame(frame);
+  rainFrame.last = 0;
+
+  function snowFrame(t) {
+    if (!running || mode !== "snow") return;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.fillStyle = PALETTE.snow;
+    ctx.globalAlpha = 0.9;
+    for (const f of flakes) {
+      f.y += f.vy;
+      f.x += Math.sin(t / 1400 + f.phase) * f.sway * 0.4;
+      if (f.y - f.r > innerHeight) {
+        f.y = -f.r;
+        f.x = Math.random() * innerWidth;
+      }
+      if (f.x < -4) f.x = innerWidth + 4;
+      if (f.x > innerWidth + 4) f.x = -4;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(snowFrame);
+  }
+
+  function stop() {
+    running = false;
+    mode = "";
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+  }
+
+  function start() {
+    readPalette();
+    const want = fx();
+    if (want !== "rain" && want !== "snow") return stop();
+    if (running && mode === want) return;
+    running = true;
+    mode = want;
+    if (want === "snow") seedSnow();
+    requestAnimationFrame(want === "snow" ? snowFrame : rainFrame);
+  }
+
+  resize();
+  addEventListener("resize", resize, { passive: true });
+  document.addEventListener("vpsfx:theme", start);
+  start();
 })();
 
 /* --------------------------------------------------------------- boot line */
@@ -378,6 +458,13 @@ function outlet(summary) {
 
   const d = summary.totals.nextRenewalDays;
   $("#t-renew").innerHTML = d == null ? "—" : `${d}<small> days</small>`;
+
+  // the server already painted the theme into the shell; re-apply only if it
+  // changed while this tab was open (settings save)
+  const theme = summary.meta?.theme;
+  if (theme && window.vpsfxTheme && window.vpsfxTheme.current() !== theme) {
+    window.vpsfxTheme.apply(theme, summary.meta?.themeFx);
+  }
 
   // only overwrite when there is something to show, so the line never blanks out
   const tag = summary.meta?.tagline?.trim();

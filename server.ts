@@ -8,6 +8,8 @@
  * Everything below is wiring; the behaviour lives in src/.
  */
 import * as beszel from "./src/beszel.ts";
+import * as store from "./src/store.ts";
+import * as yabs from "./src/yabs.ts";
 import { PORT, warnAboutInsecureDefaults } from "./src/config.ts";
 import { json, servePage } from "./src/http.ts";
 import { handlePublic } from "./src/routes/public.ts";
@@ -34,5 +36,11 @@ const server = Bun.serve({
 });
 
 warnAboutInsecureDefaults();
+
+// materialise data/inventory.json + data/yabs.json before the first request, so a
+// fresh clone has the full structure on disk and nothing exists only in memory
+const inventory = await store.load();
+await yabs.ensure();
+console.log(`inventory: ${inventory.nodes.length} node(s) · data/inventory.json`);
 console.log(`vpsfx listening on http://localhost:${server.port}`);
 console.log(`beszel: ${beszel.isConfigured() ? beszel.hubUrl() : "not configured (mock mode)"}`);

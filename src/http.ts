@@ -1,6 +1,7 @@
 /** Small HTTP helpers shared by every route module. */
 import { extname, join } from "node:path";
-import { PUBLIC_DIR } from "./config.ts";
+import { DEFAULT_THEME, PUBLIC_DIR, THEME_FX, isTheme } from "./config.ts";
+import * as store from "./store.ts";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -30,11 +31,46 @@ export async function serveAsset(name: string) {
   return new Response(file, { headers: { "content-type": MIME[extname(path)] || "application/octet-stream" } });
 }
 
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+
+/**
+ * Serve an HTML shell with the saved settings already applied: theme + its
+ * ambient effect on <html>, so the first paint is the right theme instead of a
+ * flash of the default, and the document title comes from the settings page.
+ */
+async function serveShell(name: string, withTitle = false) {
+  const file = Bun.file(join(PUBLIC_DIR, name));
+  if (!(await file.exists())) return text("not found", 404);
+  let html = await file.text();
+
+  const inv = await store.load();
+  const theme = isTheme(inv.meta.theme) ? inv.meta.theme : DEFAULT_THEME;
+  html = html.replace(
+    '<html lang="en">',
+    `<html lang="en" data-theme="${theme}" data-fx="${THEME_FX[theme]}">`,
+  );
+
+  if (withTitle) {
+    const title = [inv.meta.title, inv.meta.tagline].map((v) => (v || "").trim()).filter(Boolean);
+    if (title.length) {
+      const text = title.map(escapeHtml).join(" — ");
+      html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${text}</title>`);
+      html = html.replace(/<meta name="description" content="[^"]*"/, `<meta name="description" content="${escapeHtml(title.join(" · "))}"`);
+    }
+  }
+
+  return new Response(html, {
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
 /** Page + asset routes: everything that is not under /api. */
-export function servePage(path: string) {
-  if (path === "/" || path === "/index.html") return serveAsset("index.html");
-  if (path === "/admin" || path === "/admin/") return serveAsset("admin.html");
-  const asset = path.match(/^\/(style|app|admin|ytabs)\.(css|js)$/);
+export async function servePage(path: string) {
+  if (path === "/" || path === "/index.html") return serveShell("index.html", true);
+  if (path === "/admin" || path === "/admin/") return serveShell("admin.html");
+  if (path === "/admin/settings" || path === "/admin/settings/") return serveShell("settings.html");
+  const asset = path.match(/^\/(style|themes|app|admin|ytabs|theme|console|settings)\.(css|js)$/);
   if (asset) return serveAsset(path.slice(1));
   if (path.startsWith("/vendor/")) return serveAsset(path.slice(1));
   return text("not found", 404);

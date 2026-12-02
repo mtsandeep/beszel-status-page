@@ -16,10 +16,13 @@ ok("  public keys", Object.keys(r.j.nodes?.[0] || {}).length);
 ok("  leaked slug/beszelUrl/notes", ["slug","beszelUrl","notes","id"].filter(k => k in (r.j.nodes?.[0]||{})).join(",") || "none ✅");
 ok("  hub absent", !("hub" in r.j.beszel));
 ok("  beszel link", r.j.beszel.link);
+ok("  meta", Object.keys(r.j.meta || {}).join(","));
 ok("  totals", JSON.stringify(r.j.totals));
 
 r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: "wrong" }) });
 ok("login wrong pw", `${r.status} ${JSON.stringify(r.j)}`);
+r = await call("/api/admin/settings");      ok("anon settings", `${r.status} ${JSON.stringify(r.j)}`);
+
 r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || "vpsfx-console" }) });
 ok("login right pw", `${r.status}`);
 
@@ -27,6 +30,19 @@ r = await call("/api/summary");              ok("summary authed hub", r.j.beszel
 r = await call("/api/admin/state");          ok("admin state nodes/yabs", `${r.j.inventory?.nodes?.length} / ${Object.keys(r.j.yabs||{}).length}`);
 r = await call("/api/admin/probe");          ok("admin probe", r.status);
 r = await call("/api/admin/nope");           ok("admin unknown route", `${r.status} ${JSON.stringify(r.j)}`);
+
+// settings: read, reject bad input, save the current values back unchanged
+r = await call("/api/admin/settings");
+ok("settings read", `${r.status} title=${r.j.title} theme=${r.j.theme} themes=${r.j.themes?.length}`);
+const keep = { title: r.j.title, tagline: r.j.tagline, theme: r.j.theme };
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, theme: "neon" }) });
+ok("settings bad theme", `${r.status} ${JSON.stringify(r.j)}`);
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, title: "" }) });
+ok("settings empty title", `${r.status} ${JSON.stringify(r.j)}`);
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify(keep) });
+ok("settings save", `${r.status} ${r.j.theme}`);
+r = await call("/api/admin/settings", { method: "GET" });
+ok("settings persisted", `${r.j.title === keep.title && r.j.theme === keep.theme}`);
 
 // yabs round-trip
 r = await call("/api/admin/node/example-node/yabs", { method: "PUT", body: JSON.stringify({ raw: "YABS v2024-06-09\nProcessor : AMD EPYC 7002", at: "2025-09-10T09:30:00.000Z" }) });
@@ -47,7 +63,7 @@ r = await call("/api/admin/state");          ok("notes persisted", r.j.inventory
 r = await call("/api/admin/node/example-node", { method: "PUT", body: JSON.stringify({ notes: [] }) }); ok("notes cleared", r.j.node?.notes?.length);
 
 // pages + assets
-for (const p of ["/", "/admin", "/style.css", "/app.js", "/admin.js", "/ytabs.js", "/vendor/tippy.umd.min.js", "/nope", "/../server.ts"]) {
+for (const p of ["/", "/admin", "/admin/settings", "/settings.js", "/console.js", "/style.css", "/themes.css", "/app.js", "/admin.js", "/ytabs.js", "/theme.js", "/vendor/tippy.umd.min.js", "/nope", "/../server.ts"]) {
   const res = await fetch(BASE + p);
   ok(`page ${p}`, res.status);
 }

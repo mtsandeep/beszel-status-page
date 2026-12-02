@@ -10,6 +10,7 @@
  * a hash, so the client never learns the slug.
  */
 import { createHash } from "node:crypto";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
 
@@ -52,7 +53,15 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(s: Store): Promise<void> {
+  await mkdir(DATA_DIR, { recursive: true });
   await Bun.write(FILE, JSON.stringify(s, null, 2) + "\n");
+}
+
+/** first run: create the file with its shape so data/ is complete from boot */
+export async function ensure(): Promise<void> {
+  const f = Bun.file(FILE);
+  if (await f.exists()) return;
+  await writeStore({ runs: {} });
 }
 
 /** newest first */

@@ -29,6 +29,21 @@ export const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 export const BESZEL_PROJECT_URL = "https://beszel.dev";
 export const DEFAULT_CURRENCY = "INR";
 
+/** Site settings vocabulary. The palette lives in public/themes.css; the id and
+ *  its ambient effect have to be known server-side so settings can validate and
+ *  the HTML shell can be painted with the right theme before first paint. */
+export type ThemeId = "matrix" | "amber" | "ice" | "paper" | "christmas";
+export const THEME_FX: Record<ThemeId, "rain" | "snow" | "none"> = {
+  matrix: "rain",
+  amber: "rain",
+  ice: "none",
+  paper: "none",
+  christmas: "snow",
+};
+export const THEMES = Object.keys(THEME_FX) as ThemeId[];
+export const DEFAULT_THEME: ThemeId = "matrix";
+export const isTheme = (v: unknown): v is ThemeId => THEMES.includes(v as ThemeId);
+
 const DEFAULTS = new Set(["changeme", "dev-secret-change-me"]);
 
 /** Loud one-time warning when the app is running on placeholder secrets. */

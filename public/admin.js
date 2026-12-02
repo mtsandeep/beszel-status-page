@@ -1,8 +1,6 @@
 /* vpsfx admin console */
 
-const $ = (s) => document.querySelector(s);
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
 
 let STATE = null;
 let NODE_FILTER = "";
@@ -24,14 +22,6 @@ $("#node-search")?.addEventListener("input", (e) => {
   NODE_FILTER = e.target.value.trim().toLowerCase();
   applyNodeFilter();
 });
-
-const toast = (msg) => {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.classList.add("show");
-  clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.remove("show"), 2200);
-};
 
 /** promise-based confirm dialog — resolves true only on an explicit confirm */
 const confirmModal = ({ title = "are you sure?", message = "", okLabel = "delete" } = {}) =>
@@ -66,93 +56,26 @@ const confirmModal = ({ title = "are you sure?", message = "", okLabel = "delete
     wrap.querySelector('[data-modal="cancel"]').focus();
   });
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    ...opts,
-    headers: { "content-type": "application/json", ...(opts.headers || {}) },
-    cache: "no-store",
-  });
-  if (res.status === 401) {
-    showLogin();
-    throw new Error("not authorised");
-  }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok && !body.error) body.error = `HTTP ${res.status}`;
-  return body;
-}
-
-/* ------------------------------------------------------------------ login */
-
-function showLogin() {
-  $("#console").hidden = true;
-  $("#login").hidden = false;
-  $("#pw").focus();
-}
-
-async function login() {
-  const btn = $("#login-btn");
-  const err = $("#login-err");
-  const password = $("#pw").value;
-  if (!password) {
-    err.textContent = "enter a password";
-    $("#pw").focus();
-    return;
-  }
-
-  btn.disabled = true;
-  err.textContent = "";
-  try {
-    // deliberately NOT via api(): that helper treats 401 as "session expired"
-    // and calls showLogin(), which swallowed the wrong-password message.
-    const res = await fetch("/api/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password }),
-      cache: "no-store",
-    });
-    const body = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      err.textContent = body.error || `login failed (HTTP ${res.status})`;
-      err.animate(
-        [
-          { transform: "translateX(0)" },
-          { transform: "translateX(-5px)" },
-          { transform: "translateX(5px)" },
-          { transform: "translateX(0)" },
-        ],
-        { duration: 220, easing: "ease-in-out" },
-      );
-      $("#pw").select();
-      return;
-    }
-
-    $("#pw").value = "";
-    await loadState();
-  } catch (e) {
-    err.textContent = "cannot reach the server — " + (e?.message || "network error");
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-$("#login-btn").addEventListener("click", login);
-$("#pw").addEventListener("keydown", (e) => e.key === "Enter" && login());
-$("#logout-btn").addEventListener("click", async () => {
-  await api("/api/logout", { method: "POST" });
-  showLogin();
-});
+bindLogin(loadState);
+bindLogout();
 
 /* ------------------------------------------------------------------ state */
 
 async function loadState() {
   STATE = await api("/api/admin/state");
   if (!STATE || STATE.error) return;
-  $("#console").hidden = false;
-  $("#login").hidden = true;
+  showConsole();
   renderLink();
   renderNodes();
 }
+
+const ICON_EXT = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7 2.2h3.4V5.6M10.4 2.2 5 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** the hub is an address, not a label — always clickable when we know it */
+const hubLink = (url) =>
+  url
+    ? `<a class="kvlink" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}${ICON_EXT}</a>`
+    : "not set";
 
 function renderLink() {
   const b = STATE.live || {};
@@ -165,13 +88,13 @@ function renderLink() {
     box.innerHTML =
       row("mode", `<span class="mode-badge">mock</span>`) +
       row("fixtures", "10 synthetic nodes — no hub traffic") +
-      row("hub", STATE.hub ? `${esc(STATE.hub)} (bypassed)` : "not set");
+      row("hub", STATE.hub ? `${hubLink(STATE.hub)} <span class="dim">(bypassed)</span>` : "not set");
     hint.innerHTML = `<div class="hintbox">Set BESZEL_URL / BESZEL_IDENTITY / BESZEL_PASSWORD in <code>.env</code> (and unset MOCK) to go live.</div>`;
     return;
   }
 
   box.innerHTML =
-    row("hub", esc(STATE.hub)) +
+    row("hub", hubLink(STATE.hub)) +
     row("auth", b.ok ? `<span style="color:var(--green)">connected</span>` : `<span style="color:var(--red)">failing</span>`) +
     row("systems", `${(b.systems || []).length} discovered`) +
     row("snapshot", new Date(b.at || Date.now()).toLocaleString("en-IN", { hour12: false }));
@@ -613,15 +536,6 @@ $("#sync-btn").addEventListener("click", async () => {
 $("#refresh-btn").addEventListener("click", async () => {
   const res = await api("/api/admin/refresh", { method: "POST" });
   toast(res.ok ? `live · ${res.systems} systems` : `beszel: ${res.error || "failed"}`);
-  await loadState();
-});
-
-$("#add-btn").addEventListener("click", async () => {
-  const label = prompt("label for the new node (e.g. hetzner-fsn1)");
-  if (!label) return;
-  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  await api(`/api/admin/node/${encodeURIComponent(slug)}`, { method: "PUT", body: JSON.stringify({ label, slug }) });
-  toast("added");
   await loadState();
 });
 

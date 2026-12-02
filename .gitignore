@@ -1,6 +1,8 @@
 .env
 node_modules/
 *.log
+bun.lockb
+
+# your fleet + benchmark runs stay local; the seed is what ships
 data/*.json
 !data/inventory.example.json
-bun.lockb

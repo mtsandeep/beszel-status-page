@@ -53,7 +53,13 @@ src/mock.ts            synthetic fleet for mock mode
 src/routes/public.ts   /api/summary, /api/health, /api/yabs/:handle
 src/routes/auth.ts     /api/login, /api/logout
 src/routes/admin.ts    everything under /api/admin (session required)
-public/                no build step: index.html, admin.html, app.js, admin.js, ytabs.js, style.css
+public/                no build step: index.html, admin.html, app.js, admin.js, ytabs.js
+public/style.css       layout + components — colour is never hard-coded here
+public/themes.css      palettes only: matrix (default), amber, ice
+public/theme.js        applies a theme id + its ambient effect at runtime
+public/console.js      shared console plumbing (login gate, api(), toast)
+public/settings.html   /admin/settings — title, tagline, theme
+public/settings.js     settings form: preview, save, revert
 data/                  inventory.json + yabs.json (git-ignored; see inventory.example.json)
 scripts/               smoke test, one-off helpers
 ```
@@ -71,6 +77,100 @@ scripts/               smoke test, one-off helpers
   are rewritten.
 - **The console edits one row at a time** and writes notes immediately (each one
   its own request) so a stale form snapshot can't resurrect a deleted note.
+
+## Pages
+
+| Route | Who | Contents |
+|---|---|---|
+| `/` | public | fleet cards, specs, cost, renewal, benchmarks |
+| `/admin` | operator | login gate, fleet forms, notes, renewals, YABS runs |
+| `/admin/settings` | operator | title, tagline, theme |
+
+Nodes enter the inventory through **sync from beszel**: every monitored system
+gets a row, and hardware without an agent can be added by hand in
+`data/inventory.json` (same schema). There is deliberately no "new node" button —
+a hand-made row without a system id would just render as `not monitored` and
+then need the same fields the sync already fills.
+
+The console and the settings page are separate documents that share the login
+session and the plumbing in `public/console.js` — one place for the password
+prompt, `api()` and the toast instead of a copy per page.
+
+### Where the data lives
+
+```
+data/inventory.example.json   tracked — the seed, three demo nodes, full schema
+data/inventory.json           ignored — your fleet; created on first run
+data/yabs.json                ignored — benchmark runs; created on first run
+data/inventory.corrupt-*.json ignored — kept if a write ever produced bad JSON
+```
+
+`store.load()` heals the data folder instead of assuming it exists:
+
+| State | What happens |
+|---|---|
+| file missing | written from `inventory.example.json`, so the structure exists on disk and the console has something to edit |
+| unparseable | the bytes are preserved as `inventory.corrupt-<stamp>.json` and the seed is rewritten — real data is never silently overwritten |
+| present | parsed; unknown node fields are dropped, missing ones defaulted |
+
+`yabs.ensure()` does the same for `data/yabs.json` (`{ "runs": {} }`), and both run
+at boot, so `bun server.ts` on a fresh clone logs `inventory: 3 node(s)` and you
+have a working dashboard before touching anything.
+
+## Settings
+
+Three fields, stored in the inventory's `meta` block (`data/inventory.json`), so
+they are git-diffable and survive a restart without a database:
+
+```json
+{ "meta": { "title": "vpsfx", "tagline": "infrastructure field notes", "theme": "matrix" } }
+```
+
+`PUT /api/admin/settings` validates (title 1–60 chars, tagline ≤ 90, theme must
+be one of the known ids) and writes `meta` only — a settings save can never touch
+a node. Theme choices come from the server so the palette list is not duplicated
+in the client.
+
+**The shell is painted server-side.** `servePage()` injects `data-theme` /
+`data-fx` and the `<title>` while serving `index.html`, so the first paint is
+already the saved theme — no flash of the default and no localStorage involved.
+
+## Themes
+
+A theme is a block of variables in `public/themes.css` plus one entry in
+`public/theme.js`. It can change **colour and structure** — nothing in `style.css`
+hard-codes a hue, a radius or a border width, so a theme cannot break the grid.
+
+| Theme | Feel | Structure | Background effect |
+|---|---|---|---|
+| `matrix` (default) | green phosphor | square, 1px rules, no shadow, CRT overlay | falling glyphs |
+| `amber` | warm CRT | square-ish, 1px rules | falling glyphs, amber |
+| `ice` | cool blueprint | 9px radius, soft drop shadow, no CRT | drifting radial glow (CSS) |
+| `paper` | printed sheet, light | square, 2px rules, hard offset shadow | none — faint printed grid |
+| `christmas` | evergreen + gold + berry red | 10px radius, soft shadow, garland rule under the masthead | falling snow |
+
+What a theme may override:
+
+```css
+/* colour */        --bg --bg-2 --bg-3 --bg-rgb --panel --panel-solid --scrim --tip-bg
+                    --accent-rgb --green --green-deep --ink --dim --dimmer --line --line-hot
+                    --amber --red --magenta --cyan --glow
+/* structure */     --radius --line-w --card-shadow --crt-opacity
+                    --well --well-soft --track-bg
+```
+
+`--accent-rgb` is a channel triple (`61, 255, 158`), so `--line`, `--line-hot`,
+`--glow` and the meter gradients derive from a single value. `paper` reuses that
+machinery to invert: ink accent on cream, `--crt-opacity: 0`, and a typographic
+masthead (`.hero::before`) instead of the ASCII art.
+
+`data-fx` on `<html>` names the ambient effect (`rain`, `snow`, or `none`);
+`theme.js` sets it from the theme entry, and the canvas in `app.js` starts, stops
+or switches to match. Snow and rain share one canvas and one palette read, so a
+new effect only needs a draw loop.
+
+Tooltips take their colours from the same block (`--tip-bg`, `--tip-ink`), which
+is what keeps them readable on `paper` instead of ink-on-ink.
 
 ## License
 

@@ -7,6 +7,7 @@ import * as store from "../store.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json } from "../http.ts";
+import { DEFAULT_THEME, THEMES, THEME_FX, isTheme } from "../config.ts";
 import { fmtMem } from "../format.ts";
 import { mockInventory } from "../mock.ts";
 
@@ -37,6 +38,33 @@ export async function handleAdmin(req: Request, path: string) {
       configured: beszel.isConfigured(),
       yabs: yabsIndex,
     });
+  }
+
+  // ---------------------------------------------------------------- settings
+  if (path === "/api/admin/settings") {
+    if (req.method === "GET") {
+      return json({
+        title: inv.meta.title,
+        tagline: inv.meta.tagline,
+        theme: inv.meta.theme,
+        themes: THEMES.map((id) => ({ id, fx: THEME_FX[id] })),
+        updated: inv.meta.updated,
+      });
+    }
+    if (req.method === "PUT") {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const title = String(body.title ?? "").trim();
+      const tagline = String(body.tagline ?? "").trim();
+      const theme = String(body.theme ?? "").trim();
+      if (!title) return json({ error: "title cannot be empty" }, 400);
+      if (title.length > 60) return json({ error: "title is limited to 60 characters" }, 400);
+      if (tagline.length > 90) return json({ error: "tagline is limited to 90 characters" }, 400);
+      if (!isTheme(theme)) return json({ error: `unknown theme “${theme}”` }, 400);
+      // meta only: nodes are never touched by a settings save
+      const saved = await store.save({ ...inv, meta: { ...inv.meta, title, tagline, theme } });
+      return json({ ok: true, title: saved.meta.title, tagline: saved.meta.tagline, theme: saved.meta.theme });
+    }
+    return json({ error: "method not allowed" }, 405);
   }
 
   if (path === "/api/admin/probe") return json(await beszel.probe());

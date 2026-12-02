@@ -1,7 +1,8 @@
 /** Inventory persistence — one JSON file, git-diffable, no database needed. */
 
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { DATA_DIR, DEFAULT_CURRENCY } from "./config.ts";
+import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, isTheme } from "./config.ts";
 
 export type Note = {
   id: string;
@@ -32,8 +33,15 @@ export type Node = {
   hidden?: boolean;
 };
 
+export type Meta = {
+  title: string;
+  tagline: string;
+  theme: string;
+  updated: string | null;
+};
+
 export type Inventory = {
-  meta: { title: string; tagline: string; updated: string | null };
+  meta: Meta;
   nodes: Node[];
 };
 
@@ -41,34 +49,60 @@ const FILE = join(DATA_DIR, "inventory.json");
 const EXAMPLE = join(DATA_DIR, "inventory.example.json");
 
 const blank = (): Inventory => ({
-  meta: { title: "vpsfx", tagline: "infrastructure field notes", updated: null },
+  meta: { title: "vpsfx", tagline: "infrastructure field notes", theme: "matrix", updated: null },
   nodes: [],
 });
 
 const parse = (data: any): Inventory => ({
-  meta: { ...blank().meta, ...(data?.meta || {}) },
+  meta: {
+    ...blank().meta,
+    ...(data?.meta || {}),
+    theme: isTheme(data?.meta?.theme) ? data.meta.theme : DEFAULT_THEME,
+  },
   nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
 });
 
-export async function load(): Promise<Inventory> {
-  const file = Bun.file(FILE);
-  if (!(await file.exists())) {
-    // first run: read the bundled example (never written back, so the first
-    // admin save is what creates data/inventory.json for real)
+/** Seeded from the tracked example, so a fresh clone starts with a real shape
+ *  (three demo nodes + meta) instead of an empty file with no fields to learn from. */
+async function seed(): Promise<Inventory> {
+  try {
     const example = Bun.file(EXAMPLE);
-    if (await example.exists()) {
-      try {
-        return parse(await example.json());
-      } catch {
-        /* fall through to an empty inventory */
-      }
-    }
-    return blank();
+    if (await example.exists()) return parse(await example.json());
+  } catch {
+    /* a broken example must not stop the app from starting */
   }
+  return blank();
+}
+
+const write = async (inv: Inventory): Promise<Inventory> => {
+  await mkdir(DATA_DIR, { recursive: true });
+  await Bun.write(FILE, JSON.stringify(inv, null, 2) + "\n");
+  return inv;
+};
+
+/**
+ * Read the inventory, creating or recovering the file when needed:
+ *  - missing (fresh clone, first run, deleted) → write the seed so the structure
+ *    exists on disk and the console has something to edit;
+ *  - present but unparseable → keep the bytes under a .corrupt-<stamp> name and
+ *    start again from the seed, because silently overwriting real data is worse.
+ */
+export async function load(): Promise<Inventory> {
+  await mkdir(DATA_DIR, { recursive: true });
+  const file = Bun.file(FILE);
+  if (!(await file.exists())) return write(await seed());
   try {
     return parse(await file.json());
   } catch {
-    return blank();
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const backup = FILE.replace(/\.json$/, `.corrupt-${stamp}.json`);
+    try {
+      await Bun.write(backup, await file.text());
+      console.warn(`! inventory.json did not parse — kept a copy at ${backup}`);
+    } catch {
+      console.warn(`! inventory.json did not parse and could not be backed up`);
+    }
+    return write(await seed());
   }
 }
 
