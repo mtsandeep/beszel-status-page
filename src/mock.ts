@@ -1,8 +1,7 @@
 /**
  * Mock mode: a synthetic fleet so the UI can be worked on without a hub.
- *
- * Only used when BESZEL_URL is empty (or MOCK=1) AND the inventory is empty.
- * Nothing here is ever persisted — it is furniture for theme work.
+ * Used when BESZEL_URL is empty (or MOCK=1) AND the inventory is empty.
+ * Nothing here is persisted.
  */
 import * as beszel from "./beszel.ts";
 import * as store from "./store.ts";

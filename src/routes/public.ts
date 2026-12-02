@@ -48,7 +48,7 @@ export async function handlePublic(req: Request, path: string) {
     });
   }
 
-  // benchmark reports are addressed by an opaque hash, never by the node slug
+  // benchmark reports are addressed by an opaque hash, never the node slug
   if (path.startsWith("/api/yabs/")) {
     const handle = decodeURIComponent(path.slice("/api/yabs/".length));
     const inv = await store.load();

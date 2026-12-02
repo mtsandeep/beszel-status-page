@@ -20,8 +20,7 @@ function syncLogoField() {
     : "";
 }
 
-/** ask the server to draw it: the block-letter font lives there, so there is a
- *  single renderer and the preview cannot drift from what the page ships */
+/** ask the server to draw it: one renderer, so the preview cannot drift */
 let previewTimer = 0;
 function previewArt() {
   clearTimeout(previewTimer);
@@ -39,9 +38,8 @@ function previewArt() {
   }, 180);
 }
 
-/** Paint the form from a saved payload. The theme <option>s are only rebuilt
- *  when the payload actually carries the theme list (the initial GET does),
- *  so reverting does not wipe the select and lose the preview. */
+/** Paint the form from a saved payload. Theme <option>s are rebuilt only when
+ *  the payload carries the list, so reverting does not wipe the select. */
 function fill(res) {
   SAVED = {
     title: res.title || "",

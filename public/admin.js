@@ -4,23 +4,48 @@ import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } fro
 
 let STATE = null;
 let NODE_FILTER = "";
+/** slug picked from the fleet dropdown; "" means every node */
+let NODE_PICK = "";
 
-/** hide node forms that do not match the admin search box */
+/** hide node forms that the dropdown or the search box rules out */
 function applyNodeFilter() {
+  const forms = [...document.querySelectorAll(".nodeform")];
   let shown = 0;
-  document.querySelectorAll(".nodeform").forEach((f) => {
+  forms.forEach((f) => {
     const hay = (f.dataset.label || "").toLowerCase();
-    const hit = !NODE_FILTER || hay.includes(NODE_FILTER);
+    const picked = !NODE_PICK || f.dataset.slug === NODE_PICK;
+    const hit = picked && (!NODE_FILTER || hay.includes(NODE_FILTER));
     f.style.display = hit ? "" : "none";
     if (hit) shown++;
   });
   const el = $("#node-count");
-  if (el) el.textContent = NODE_FILTER ? `${shown} match${shown === 1 ? "" : "es"}` : "";
+  if (el) el.textContent = NODE_PICK || NODE_FILTER ? `${shown} of ${forms.length}` : "";
 }
 
 $("#node-search")?.addEventListener("input", (e) => {
   NODE_FILTER = e.target.value.trim().toLowerCase();
   applyNodeFilter();
+});
+
+/** the fleet dropdown: one node at a time, without hunting down the list */
+function fillPicker(nodes) {
+  const sel = $("#node-pick");
+  if (!sel) return;
+  sel.innerHTML =
+    `<option value="">all nodes (${nodes.length})</option>` +
+    nodes.map((n) => `<option value="${esc(n.slug)}">${esc(n.label)}</option>`).join("");
+  sel.value = NODE_PICK;
+}
+
+$("#node-pick")?.addEventListener("change", (e) => {
+  NODE_PICK = e.target.value;
+  applyNodeFilter();
+  if (!NODE_PICK) return;
+  const form = document.querySelector(`.nodeform[data-slug="${NODE_PICK.replace(/"/g, '\\"')}"]`);
+  if (!form) return;
+  form.scrollIntoView({ block: "start", behavior: "smooth" });
+  form.classList.add("picked");
+  setTimeout(() => form.classList.remove("picked"), 1600);
 });
 
 /** promise-based confirm dialog — resolves true only on an explicit confirm */
@@ -116,20 +141,106 @@ function liveFor(node) {
   return live.find((s) => slug(s.name) === node.slug) || null;
 }
 
+// cpu/ram/disk/os are Beszel's to report, so they are not form fields: they
+// live behind "beszel details" as facts plus an optional override per spec.
 const FIELDS = [
   ["label", "label", "text"],
   ["provider", "provider", "text"],
   ["plan", "plan", "text"],
   ["location", "location", "text"],
-  ["cpu", "cpu", "text"],
-  ["ram", "ram", "text"],
-  ["disk", "disk", "text"],
   ["bandwidth", "network", "text"],
   ["price", "price", "number"],
   ["currency", "currency", "text"],
   ["boughtOn", "bought on", "date"],
   ["renewsOn", "renews on", "date"],
 ];
+
+/* ------------------------------------------------- beszel-reported specs */
+const SPEC_KEYS = ["cpu", "ram", "disk", "os"];
+
+const fmtBytes = (b) => {
+  if (b == null || !Number.isFinite(b)) return "—";
+  if (b <= 0) return "0 MB"; // a real zero, not a missing reading
+  const gb = b / 1e9;
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`;
+};
+const fmtGB = (g) => {
+  if (g == null || !Number.isFinite(g)) return "—";
+  if (g < 0.05) return "0 GB";
+  if (g >= 1000) return `${(g / 1000).toFixed(2)} TB`;
+  return g >= 100 ? `${Math.round(g)} GB` : `${g.toFixed(1)} GB`;
+};
+
+/** what the hub would put in each spec slot, used as the override placeholder */
+function beszelSpec(key, l) {
+  const d = l && l.details;
+  if (!l) return "";
+  if (key === "cpu") return d && d.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : "";
+  if (key === "ram") return d && d.memoryBytes ? fmtBytes(d.memoryBytes) : "";
+  if (key === "os") return (d && d.osName) || "";
+  if (key === "disk") {
+    const vols = [];
+    if (l.diskTotalGB) vols.push(fmtGB(l.diskTotalGB));
+    (l.extraFs || []).forEach((f) => f.totalGB && vols.push(fmtGB(f.totalGB)));
+    return vols.join(" | ");
+  }
+  return "";
+}
+
+/** the "beszel details" disclosure: every fact the hub sends, plus overrides */
+function specPanel(n, l) {
+  const ov = n.overrides || {};
+  const has = SPEC_KEYS.filter((k) => ov[k]).length;
+  const d = l && l.details;
+  const rows = [];
+  const push = (k, v) => v !== undefined && v !== null && v !== "" && rows.push([k, String(v)]);
+
+  if (!l) {
+    push("beszel", "not linked to a system yet");
+  } else {
+    push("status", l.status);
+    if (d) {
+      push("hostname", d.hostname);
+      push("os", d.osName);
+      push("kernel", d.kernel);
+      push("arch", d.arch);
+      push("cpu model", d.cpuModel);
+      push("cores", `${d.cores || 0} cores · ${d.threads || 0} threads · ${d.sockets || 0} sockets`);
+    }
+    push("memory", d && d.memoryBytes ? fmtBytes(d.memoryBytes) : "");
+    push("disk", l.diskTotalGB ? `${fmtGB(l.diskTotalGB)} total · ${fmtGB(l.diskUsedGB)} used` : "");
+    (l.extraFs || []).forEach((f) => push(`disk ${f.name}`, `${fmtGB(f.totalGB)} total · ${fmtGB(f.usedGB)} used`));
+    push("swap", l.swapTotalBytes ? `${fmtBytes(l.swapUsedBytes)} / ${fmtBytes(l.swapTotalBytes)}` : "none reported");
+    push("uptime", l.uptime ? `${Math.floor(l.uptime / 86400)} days` : "");
+  }
+
+  return `<div class="spec-wrap">
+    <button type="button" class="spec-toggle" data-act="toggle-specs" aria-expanded="false">
+      beszel details${has ? ` <span class="sp-flag">${has} override${has === 1 ? "" : "s"}</span>` : ""}
+    </button>
+    <div class="spec-panel" hidden>
+      <div class="sp-cols">
+        <div class="sp-facts">
+          <p class="sp-h">what beszel reports</p>
+          ${rows.map(([k, v]) => `<div class="sp-row"><span>${esc(k)}</span><span class="sp-val">${esc(v)}</span></div>`).join("") ||
+            `<p class="sp-note">nothing yet — hit “refresh” to pull from the hub.</p>`}
+        </div>
+        <div class="sp-over">
+          <p class="sp-h">override</p>
+          ${SPEC_KEYS.map(
+            (k) => `<div class="field">
+              <label for="ov-${esc(n.slug)}-${k}">${k}</label>
+              <input id="ov-${esc(n.slug)}-${k}" data-ov="${k}" value="${esc(ov[k] || "")}" placeholder="${esc(
+                beszelSpec(k, l) || "—",
+              )}" />
+            </div>`,
+          ).join("")}
+          <p class="sp-note">blank = use what beszel reports. anything typed here wins, and sync never overwrites it.</p>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const nowTime = () =>
@@ -205,8 +316,8 @@ async function openYview(slug, label) {
   if (!YVIEW.runs.length) return toast("no yabs runs yet");
   $("#ymodal-title").innerHTML = `<span class="dim">yabs</span> ${esc(label)}`;
   const wrap = $("#ymodal");
-  // show it first, then paint: a hidden element measures zero width and every
-  // tab would collapse into the dropdown
+  // show first, then paint: a hidden element measures zero width and every tab
+  // would collapse into the dropdown
   wrap.hidden = false;
   document.body.style.overflow = "hidden";
   void wrap.offsetWidth; // force layout so the tab widths can be measured
@@ -291,6 +402,8 @@ function renderNodes() {
     return;
   }
 
+  fillPicker(nodes);
+
   wrap.innerHTML = nodes
     .map((n, i) => {
       const l = liveFor(n);
@@ -335,6 +448,9 @@ function renderNodes() {
                 .map((s) => `<option value="${esc(s.id)}" ${n.id === s.id ? "selected" : ""}>${esc(s.name)}</option>`)
                 .join("")}
             </select>
+          </div>
+          <div class="field wide">
+            ${specPanel(n, l)}
           </div>
           <div class="field wide">
             <label>public one-liner (shown on the public page)</label>
@@ -385,12 +501,27 @@ function renderNodes() {
         if (el.type === "checkbox") out[k] = el.checked;
         else out[k] = el.value.trim();
       });
-      // notes are managed by their own buttons (PUT immediately), so the form's
-      // save must not touch them: the server keeps the stored array when omitted
+      // sent even when empty, so clearing a box really removes the override
+      const overrides = {};
+      form.querySelectorAll("[data-ov]").forEach((el) => {
+        const val = el.value.trim();
+        if (val) overrides[el.dataset.ov] = val;
+      });
+      out.overrides = overrides;
+      // notes save through their own buttons, so the form omits them and the
+      // server keeps the stored array
       return out;
     };
 
     form.addEventListener("input", () => form.classList.add("dirty"));
+
+    const specToggle = form.querySelector('[data-act="toggle-specs"]');
+    const specPanelEl = form.querySelector(".spec-panel");
+    specToggle.addEventListener("click", () => {
+      specPanelEl.hidden = !specPanelEl.hidden;
+      specToggle.setAttribute("aria-expanded", String(!specPanelEl.hidden));
+      specToggle.classList.toggle("open", !specPanelEl.hidden);
+    });
 
     const notesOf = () => STATE.inventory.nodes.find((x) => x.slug === slug)?.notes || [];
     const putNotes = async (notes) => {

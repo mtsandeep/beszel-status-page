@@ -47,25 +47,25 @@
           </div>
         </header>
 
-        <div class="searchbar">
-          <input
-            id="node-search"
-            class="search"
-            type="search"
-            placeholder="filter nodes by name…"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="filter nodes by name"
-          />
-          <span id="node-count" class="dim small"></span>
-        </div>
-
         <div class="panel" data-title="beszel link">
           <div id="link-status" class="kv"><span>status</span><span>checking…</span></div>
           <div id="link-hint"></div>
         </div>
 
         <div class="panel" data-title="fleet">
+          <div class="console-tools">
+            <input
+              id="node-search"
+              class="search"
+              type="search"
+              placeholder="filter nodes…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="filter nodes by name"
+            />
+            <span id="node-count" class="dim small"></span>
+            <select id="node-pick" class="node-pick" aria-label="pick a node to edit"></select>
+          </div>
           <div id="nodes"></div>
         </div>
       </section>

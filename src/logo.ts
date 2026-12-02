@@ -1,14 +1,8 @@
 /**
  * The hero art above the prompt.
- *
- * Two sources, one output:
- *  - `auto`   — the title drawn as block letters by `banner()` (figlet ANSI
- *               Shadow, baked into src/ascii.ts);
- *  - `custom` — a pasted block of text, kept exactly as typed.
- *
- * Custom art is untrusted enough to be capped: a paste of 2000 lines would
- * either break the layout or ship a megabyte per request, and neither is worth
- * the freedom. Both paths return plain strings — escaping happens at the edge.
+ *  - `auto`   — the title drawn by `banner()` (src/ascii.ts)
+ *  - `custom` — a pasted block of text, kept as typed (capped: a 2000-line
+ *               paste would break the layout, and escaping happens at the edge)
  */
 import { banner } from "./ascii.ts";
 import type { Meta } from "./store.ts";

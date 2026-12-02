@@ -1,16 +1,11 @@
 /**
- * YABS (Yet-Another-Bench-Script) runs.
- *
- * A run is stored exactly as pasted — no parsing, no re-formatting: everyone
- * already reads a YABS report fluently, so the panel shows the pasted text with
- * its original spacing intact. The only thing rewritten is the host's IP
- * addresses, because this text is served on a public page.
- *
- * Runs live under the node slug in data/yabs.json and are addressed publicly by
- * a hash, so the client never learns the slug.
+ * YABS (Yet-Another-Bench-Script) runs, stored exactly as pasted — no parsing,
+ * no re-formatting. The only rewrite is masking the host's IP addresses, since
+ * this text is served publicly. Stored under the node slug in data/yabs.json,
+ * addressed publicly by a hash so the client never learns the slug.
  */
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
 
@@ -52,9 +47,12 @@ async function readStore(): Promise<Store> {
   }
 }
 
+/** temp + rename, so a concurrent read never sees a half-written store */
 async function writeStore(s: Store): Promise<void> {
   await mkdir(DATA_DIR, { recursive: true });
-  await Bun.write(FILE, JSON.stringify(s, null, 2) + "\n");
+  const tmp = `${FILE}.tmp`;
+  await Bun.write(tmp, JSON.stringify(s, null, 2) + "\n");
+  await rename(tmp, FILE);
 }
 
 /** first run: create the file with its shape so data/ is complete from boot */

@@ -1,7 +1,4 @@
-/**
- * Beszel client — PocketBase REST, server-side only.
- * Credentials never leave the process; the browser never sees a token.
- */
+/** Beszel client — PocketBase REST, server-side only; the browser sees no token. */
 
 export type LiveDetails = {
   hostname: string;
@@ -190,8 +187,8 @@ export async function snapshot(force = false): Promise<Snapshot> {
     const bySystem = new Map<string, any>();
     for (const d of details?.items || []) bySystem.set(d.system || d.id, d);
 
-    // one cheap request per system: the newest 1-minute stats row, which is where
-    // disk totals (d/du) and swap ([total, used]) live — systems.info has only %
+    // one request per system: the newest 1-minute stats row is where disk totals
+    // and swap live — systems.info carries only percentages
     const rows = systems?.items || [];
     const latest = await Promise.all(
       rows.map((s: any) =>
@@ -270,7 +267,7 @@ function mockSystems(): LiveSystem[] {
       swapUsedBytes: Math.round((mem > 1024 ? 2 * 1024 ** 3 : 512 * 1024 ** 2) * rnd(i + 7) * 0.3),
       diskTotalGB: disk,
       diskUsedGB: Math.round(disk * (11 + rnd(i + 3) * 0.71) * 10) / 1000,
-      // a couple of mock nodes carry an extra disk so the row can be seen in mock mode
+      // a couple of mock nodes carry an extra disk, so that row can be seen
       extraFs:
         i % 5 === 1
           ? [

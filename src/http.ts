@@ -35,11 +35,8 @@ export async function serveAsset(name: string) {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
-/**
- * Serve an HTML shell with the saved settings already applied: theme + its
- * ambient effect on <html>, so the first paint is the right theme instead of a
- * flash of the default, and the document title comes from the settings page.
- */
+/** Serve the shell with theme + effect already on <html>, so the first paint
+ *  is the saved theme instead of a flash of the default. */
 async function serveShell(name: string, withTitle = false) {
   const file = Bun.file(join(PUBLIC_DIR, name));
   if (!(await file.exists())) return text("not found", 404);

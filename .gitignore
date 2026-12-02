@@ -6,3 +6,7 @@ bun.lockb
 # your fleet + benchmark runs stay local; the seed is what ships
 data/*.json
 !data/inventory.example.json
+# write-side artefacts: the rolling backup, the temp file, and any kept corrupt copy
+data/*.bak
+data/*.tmp
+data/*.corrupt-*.json

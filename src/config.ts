@@ -1,8 +1,6 @@
 /**
  * Deployment configuration, read from the environment once at startup.
- *
- * Anything that changes between installs lives here so the routes stay free of
- * magic values. Empty BESZEL_URL means mock mode; see src/beszel.ts.
+ * Empty BESZEL_URL means mock mode; see src/beszel.ts.
  */
 import { join } from "node:path";
 
@@ -29,16 +27,18 @@ export const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 export const BESZEL_PROJECT_URL = "https://beszel.dev";
 export const DEFAULT_CURRENCY = "INR";
 
-/** Site settings vocabulary. The palette lives in public/themes.css; the id and
- *  its ambient effect have to be known server-side so settings can validate and
- *  the HTML shell can be painted with the right theme before first paint. */
-export type ThemeId = "matrix" | "amber" | "ice" | "paper" | "christmas";
+/** Palette lives in public/themes.css; the id and its effect are needed
+ *  server-side to validate settings and paint the shell before first paint. */
+export type ThemeId = "matrix" | "amber" | "ice" | "paper" | "christmas" | "plain-dark" | "plain-light";
 export const THEME_FX: Record<ThemeId, "rain" | "snow" | "none"> = {
   matrix: "rain",
   amber: "rain",
   ice: "none",
   paper: "none",
   christmas: "snow",
+  // the two plain palettes: nothing ambient, for people who just want a dashboard
+  "plain-dark": "none",
+  "plain-light": "none",
 };
 export const THEMES = Object.keys(THEME_FX) as ThemeId[];
 /** how the hero art is produced: drawn from the title, or whatever was pasted */

@@ -1,9 +1,7 @@
 /**
- * Shared operator-console plumbing.
- *
- * /admin and /admin/settings are separate documents, so the login gate, the
- * fetch helper and the toast live here instead of being copied into both.
- * Convention: authed sections carry `data-auth-gate`, the login panel is `#login`.
+ * Shared console plumbing: /admin and /admin/settings are separate documents, so
+ * the login gate, fetch helper and toast live here. Convention: authed sections
+ * carry `data-auth-gate`, the login panel is `#login`.
  */
 
 export const $ = (s) => document.querySelector(s);

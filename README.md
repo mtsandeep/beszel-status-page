@@ -138,7 +138,7 @@ already the saved theme — no flash of the default and no localStorage involved
 ## Themes
 
 A theme is a block of variables in `public/themes.css` plus one entry in
-`public/theme.js`. It can change **colour and structure** — nothing in `style.css`
+`THEME_FX` in `src/config.ts` (the id and its ambient effect). It can change **colour and structure** — nothing in `style.css`
 hard-codes a hue, a radius or a border width, so a theme cannot break the grid.
 
 | Theme | Feel | Structure | Background effect |
@@ -148,12 +148,26 @@ hard-codes a hue, a radius or a border width, so a theme cannot break the grid.
 | `ice` | cool blueprint | 9px radius, soft drop shadow, no CRT | drifting radial glow (CSS) |
 | `paper` | printed sheet, light | square, 2px rules, hard offset shadow | none — faint printed grid |
 | `christmas` | evergreen + gold + berry red | 10px radius, soft shadow, garland rule under the masthead | falling snow |
+| `plain-dark` | plain dark, neutral | 6px radius, 1px rules, no CRT, no glow | none |
+| `plain-light` | plain light, neutral | 6px radius, 1px rules, soft 2px shadow, no CRT | none |
+
+`plain-dark` and `plain-light` take their palette from Beszel itself — the same warm-neutral
+light sheet, cool-neutral dark sheet, near-black ink and green/red/orange status
+family (`internal/site/src/index.css` in the Beszel repo). Their accent is a muted
+slate blue rather than a saturated one, and the masthead is ink, not a coloured
+light: those two exist for people who want a dashboard, not a costume.
+
+Every theme also defines `--up` / `--down` (plus `-rgb` twins): status is green and
+red in every theme, each a shade that sits with that palette rather than the
+theme accent — an amber theme must not turn "up" amber. Do not point status at
+`--accent`/`--green`; those two are for chrome (prompt, links, focus).
 
 What a theme may override:
 
 ```css
 /* colour */        --bg --bg-2 --bg-3 --bg-rgb --panel --panel-solid --scrim --tip-bg
-                    --accent-rgb --green --green-deep --ink --dim --dimmer --line --line-hot
+                    --accent-rgb --green --green-deep --up --up-rgb --down --down-rgb
+                    --ink --dim --dimmer --line --line-hot
                     --amber --red --magenta --cyan --glow
 /* structure */     --radius --line-w --card-shadow --crt-opacity
                     --well --well-soft --track-bg

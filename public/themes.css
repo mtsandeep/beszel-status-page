@@ -1,11 +1,10 @@
 /*
- * Theme palettes.
- *
- * Adding a theme = one block here + one entry in THEMES inside theme.js.
- * Only colours are declared; layout lives in style.css, which is why a theme
- * is ~20 lines and cannot break the grid.
- *
+ * Theme palettes — colours and structural tokens only; layout lives in style.css.
+ * A new theme is one block here plus one entry in THEME_FX (src/config.ts).
  * Loaded AFTER style.css so these values win.
+ *
+ * --up / --down stay green/red in every theme, tinted to the palette: an amber
+ * theme must not turn "up" amber.
  */
 
 /* ── matrix — green phosphor, the default ───────────────────────────────── */
@@ -35,6 +34,11 @@ html[data-theme="matrix"] {
   --amber-rgb: 255, 180, 84;
   --red: #ff5566;
   --red-rgb: 255, 85, 102;
+
+  --up: #3ef58c;
+  --up-rgb: 62, 245, 140;
+  --down: #ff5468;
+  --down-rgb: 255, 84, 104;
   --magenta: #ff4d9d;
   --magenta-rgb: 255, 77, 157;
   --cyan: #56e8ff;
@@ -78,6 +82,11 @@ html[data-theme="amber"] {
   --amber-rgb: 255, 212, 121;
   --red: #ff5f5f;
   --red-rgb: 255, 95, 95;
+
+  --up: #7fd06a;
+  --up-rgb: 127, 208, 106;
+  --down: #ff6b52;
+  --down-rgb: 255, 107, 82;
   --magenta: #ff7ab8;
   --magenta-rgb: 255, 122, 184;
   --cyan: #7fd9d0;
@@ -120,6 +129,11 @@ html[data-theme="ice"] {
   --amber-rgb: 255, 196, 107;
   --red: #ff6b7a;
   --red-rgb: 255, 107, 122;
+
+  --up: #4fdcb0;
+  --up-rgb: 79, 220, 176;
+  --down: #ff7b8f;
+  --down-rgb: 255, 123, 143;
   --magenta: #c08bff;
   --magenta-rgb: 192, 139, 255;
   --cyan: #7ff0ff;
@@ -129,7 +143,7 @@ html[data-theme="ice"] {
 
   /* soft glass: rounded corners, no CRT overlay */
   --radius: 9px;
-  --vt-gap: 5px;   /* rounded chips need air between them */
+  --vt-gap: 5px;   /* rounded chips need air */
   --line-w: 1px;
   --card-shadow: 0 14px 34px -22px rgba(0, 0, 0, 0.9);
   --crt-opacity: 0;
@@ -159,10 +173,7 @@ html[data-theme="ice"] body::before {
   html[data-theme="ice"] body::before { animation: none; }
 }
 
-/* ── paper — printed sheet, thick rules, hard shadows, no screen effects ──
- * The structural theme: square corners, 2px rules, an offset shadow instead of
- * a glow, CRT overlays off, and a typographic masthead instead of ASCII art.
- */
+/* ── paper — printed sheet: square corners, 2px rules, hard shadow, no CRT ── */
 html[data-theme="paper"] {
   --bg: #efe9da;
   --bg-2: #f7f2e7;
@@ -171,7 +182,7 @@ html[data-theme="paper"] {
   --panel: #fffdf6;
   --panel-solid: #fffdf6;
   --scrim: rgba(30, 26, 20, 0.45);
-  /* tooltips are paper too: light box, ink text (dark-on-dark was unreadable) */
+  /* tooltips are paper too: dark-on-dark was unreadable */
   --tip-bg: #fffdf6;
   --tip-ink: #17150f;
 
@@ -190,6 +201,11 @@ html[data-theme="paper"] {
   --amber-rgb: 163, 92, 0;
   --red: #b3261e;
   --red-rgb: 179, 38, 30;
+
+  --up: #2f6b3a;
+  --up-rgb: 47, 107, 58;
+  --down: #a8322a;
+  --down-rgb: 168, 50, 42;
   --magenta: #7d2b62;
   --magenta-rgb: 125, 43, 98;
   --cyan: #0b6473;
@@ -261,6 +277,7 @@ html[data-theme="paper"] .tippy-box[data-theme~="vpsfx"] {
   /* no frame, and the offset lives in a drop-shadow so it follows the arrow
      silhouette instead of ending in a straight edge behind it */
   border-width: 0;
+  --tip-nudge: 0px;
   box-shadow: none;
   /* soft, so nothing reads as a frame; drop-shadow follows the arrow */
   filter: drop-shadow(0 5px 10px rgba(23, 21, 15, 0.3));
@@ -271,10 +288,7 @@ html[data-theme="paper"] .tippy-box[data-theme~="vpsfx"] .tip-dim { color: #6a63
 html[data-theme="paper"] .vt.active { color: var(--bg); background: var(--ink); border-color: var(--ink); box-shadow: none; }
 html[data-theme="paper"] .meter-fill { box-shadow: none; }
 
-/* ── christmas — evergreen night, gold light, falling snow ────────────────
- * Same soft silhouette as ice (rounded, no CRT); the festive part is the
- * palette plus a snow effect instead of a glow.
- */
+/* ── christmas — evergreen night, gold light, falling snow ──────────────── */
 html[data-theme="christmas"] {
   --bg: #06110d;
   --bg-2: #0a1a13;
@@ -301,6 +315,11 @@ html[data-theme="christmas"] {
   --amber-rgb: 255, 159, 28;
   --red: #ff4d4d;                        /* berry red */
   --red-rgb: 255, 77, 77;
+
+  --up: #63d98a;
+  --up-rgb: 99, 217, 138;
+  --down: #ff6b6b;
+  --down-rgb: 255, 107, 107;
   --magenta: #ff7ab8;
   --magenta-rgb: 255, 122, 184;
   --cyan: #8fe3d0;
@@ -345,4 +364,129 @@ html[data-theme="christmas"] .hero {
     3;
   padding-bottom: 14px;
   margin-bottom: 20px;
+}
+
+
+/* ── plain-dark / plain-light — the no-costume pair ────────────────────────────────
+ * Palette taken from Beszel's own themes (internal/site/src/index.css): its
+ * neutral sheets, near-black ink, green(140)/red-600/orange-600 status family.
+ * No glow, no tint, muted slate-blue accent.
+ */
+
+/* ── plain-dark — normal dark ──────────────────────────────────────────── */
+html[data-theme="plain-dark"] {
+  --bg: #161718;          /* beszel dark bg (hsl 220 5.5% 9%) */
+  --bg-2: #191a1c;        /* beszel dark card (10.5%) */
+  --bg-3: #131415;
+  --bg-rgb: 22, 23, 24;
+  --panel: #191a1c;
+  --panel-solid: #191a1c;
+  --scrim: rgba(10, 10, 11, 0.7);
+  --tip-bg: #232527;
+  --tip-ink: #f7f7f8;
+
+  --accent-rgb: 149, 169, 198;
+  --green: rgb(var(--accent-rgb));
+  --green-deep: #7e96b8;
+  --green-deep-rgb: 126, 150, 184;
+
+  /* contrast on --bg: ink 16.8 · dim 7.7 · dimmer 4.7 · accent 7.5 · up 8.9 · down 6.5 */
+  --ink: #f7f7f8;
+  --dim: #a7aaae;
+  --dimmer: #808389;
+  --line: rgba(247, 247, 248, 0.14);
+  --line-hot: rgba(247, 247, 248, 0.38);
+
+  /* status: beszel green-400 / red-400 / orange-400 */
+  --up: #67cb88;
+  --up-rgb: 103, 203, 136;
+  --down: #f87171;
+  --down-rgb: 248, 113, 113;
+  --amber: #fb923c;
+  --amber-rgb: 251, 146, 60;
+  --red: #f87171;
+  --red-rgb: 248, 113, 113;
+  --magenta: #c9a7f0;
+  --magenta-rgb: 201, 167, 240;
+  --cyan: #7fb8c9;
+
+  --glow: none;
+  --scheme: dark;
+
+  --radius: 6px;
+  --line-w: 1px;
+  --vt-gap: 5px;          /* rounded chips need air */
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --crt-opacity: 0;
+  --well: #131415;
+  --well-soft: #191b1d;
+  --track-bg: rgba(247, 247, 248, 0.12);
+}
+
+/* ── plain-light — normal light ──────────────────────────────────────────── */
+html[data-theme="plain-light"] {
+  --bg: #fafaf9;          /* beszel light bg (hsl 30 8% 98%) */
+  --bg-2: #ffffff;        /* beszel light card */
+  --bg-3: #f2f1ef;
+  --bg-rgb: 250, 250, 249;
+  --panel: #ffffff;
+  --panel-solid: #ffffff;
+  --scrim: rgba(26, 26, 26, 0.35);
+  --tip-bg: #ffffff;
+  --tip-ink: #1a1a1a;
+
+  --accent-rgb: 63, 98, 166;
+  --green: rgb(var(--accent-rgb));
+  --green-deep: #2f4d85;
+  --green-deep-rgb: 47, 77, 133;
+
+  /* contrast on --bg: ink 16.7 · dim 6.7 · dimmer 5.1 · accent 5.7 · up 5.7 · down 4.6 */
+  --ink: #1a1a1a;
+  --dim: #5c5957;
+  --dimmer: #6f6b67;
+  --line: rgba(26, 26, 26, 0.14);
+  --line-hot: rgba(26, 26, 26, 0.42);
+
+  /* status: beszel green-700 / red-600 / orange-600 */
+  --up: #23713d;
+  --up-rgb: 35, 113, 61;
+  --down: #dc2626;
+  --down-rgb: 220, 38, 38;
+  --amber: #c2410c;
+  --amber-rgb: 194, 65, 12;
+  --red: #dc2626;
+  --red-rgb: 220, 38, 38;
+  --magenta: #7a3e9d;
+  --magenta-rgb: 122, 62, 157;
+  --cyan: #17707a;
+
+  --glow: none;
+  --scheme: light;
+
+  --radius: 6px;
+  --line-w: 1px;
+  --vt-gap: 5px;          /* rounded chips need air */
+  --card-shadow: 0 1px 2px rgba(26, 26, 26, 0.08);
+  --crt-opacity: 0;
+  --well: #ffffff;
+  --well-soft: #f7f6f4;
+  --track-bg: rgba(26, 26, 26, 0.09);
+}
+
+html[data-theme="plain-dark"] body { background: var(--bg); }
+html[data-theme="plain-light"] body { background: var(--bg); }
+
+/* masthead stays accent-coloured like the settings preview; only the glow goes */
+[data-theme^="plain"] .hero .logo,
+[data-theme^="plain"] .logo-preview { color: var(--green); }
+[data-theme^="plain"] .hero .logo { text-shadow: none; }
+[data-theme^="plain"] .vt.active {
+  box-shadow: none;
+}
+
+html[data-theme="plain-light"] .card,
+html[data-theme="plain-light"] .panel,
+html[data-theme="plain-dark"] .card,
+html[data-theme="plain-dark"] .panel {
+  backdrop-filter: none;
 }

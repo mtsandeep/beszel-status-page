@@ -1,8 +1,14 @@
 /** Inventory persistence — one JSON file, git-diffable, no database needed. */
 
-import { mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, isTheme } from "./config.ts";
+
+/** the four specs Beszel derives for us, and the only fields an override covers */
+export const SPEC_KEYS = ["cpu", "ram", "disk", "os"] as const;
+export type SpecKey = (typeof SPEC_KEYS)[number];
+/** operator's word beats the hub's reading; sync never touches this */
+export type Overrides = Partial<Record<SpecKey, string>>;
 
 export type Note = {
   id: string;
@@ -18,6 +24,8 @@ export type Node = {
   provider?: string;
   plan?: string;
   location?: string;
+  // cpu/ram/disk/os are Beszel's to report: sync refreshes them and the console
+  // form omits them. `overrides` is the operator's word, and sync never writes it.
   os?: string;
   cpu?: string;
   ram?: string;
@@ -28,6 +36,7 @@ export type Node = {
   cycle?: "monthly" | "quarterly" | "yearly";
   boughtOn?: string; // YYYY-MM-DD
   renewsOn?: string; // YYYY-MM-DD
+  overrides?: Overrides; // per-spec manual values, survive every sync
   purpose?: string; // public one-liner
   notes?: Note[]; // private, admin only — append/edit/remove freely
   hidden?: boolean;
@@ -79,8 +88,7 @@ const parse = (data: any): Inventory => ({
   nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
 });
 
-/** Seeded from the tracked example, so a fresh clone starts with a real shape
- *  (three demo nodes + meta) instead of an empty file with no fields to learn from. */
+/** Seeded from the tracked example, so a fresh clone starts with a real shape. */
 async function seed(): Promise<Inventory> {
   try {
     const example = Bun.file(EXAMPLE);
@@ -91,33 +99,58 @@ async function seed(): Promise<Inventory> {
   return blank();
 }
 
+/**
+ * Temp file + rename, with the previous version kept as .bak.
+ * A plain overwrite is not atomic: a reader arriving mid-write sees a truncated
+ * file and reseeds over it. rename() is atomic, so a reader sees old or new.
+ */
 const write = async (inv: Inventory): Promise<Inventory> => {
   await mkdir(DATA_DIR, { recursive: true });
-  await Bun.write(FILE, JSON.stringify(inv, null, 2) + "\n");
+  const body = JSON.stringify(inv, null, 2) + "\n";
+  const tmp = `${FILE}.tmp`;
+  await Bun.write(tmp, body);
+  try {
+    await copyFile(FILE, `${FILE}.bak`);
+  } catch {
+    /* first write, or the file is unreadable — a missing backup is not fatal */
+  }
+  await rename(tmp, FILE);
   return inv;
 };
 
+/** atomically replace just the bytes of a file we did not produce (corrupt keep) */
+const writeRaw = async (target: string, text: string) => {
+  const tmp = `${target}.tmp`;
+  await Bun.write(tmp, text);
+  await rename(tmp, target);
+};
+
 /**
- * Read the inventory, creating or recovering the file when needed:
- *  - missing (fresh clone, first run, deleted) → write the seed so the structure
- *    exists on disk and the console has something to edit;
- *  - present but unparseable → keep the bytes under a .corrupt-<stamp> name and
- *    start again from the seed, because silently overwriting real data is worse.
+ * Read the inventory, creating it when missing.
+ * An unparseable file is copied aside as .corrupt-<stamp> and the load refuses
+ * to continue — reseeding over the operator's bytes is the worse failure.
  */
 export async function load(): Promise<Inventory> {
   await mkdir(DATA_DIR, { recursive: true });
   const file = Bun.file(FILE);
   if (!(await file.exists())) return write(await seed());
+  const raw = await file.text();
   try {
-    return parse(await file.json());
+    return parse(JSON.parse(raw));
   } catch {
+    // never overwrite content we could not read: that turns a recoverable
+    // half-write into permanent loss
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const backup = FILE.replace(/\.json$/, `.corrupt-${stamp}.json`);
     try {
-      await Bun.write(backup, await file.text());
+      await writeRaw(backup, raw);
       console.warn(`! inventory.json did not parse — kept a copy at ${backup}`);
     } catch {
       console.warn(`! inventory.json did not parse and could not be backed up`);
+    }
+    if (raw.trim().length > 2) {
+      console.warn(`! inventory.json is unreadable (${raw.length} bytes) — refusing to reseed; fix or restore it`);
+      throw new Error(`inventory.json is unreadable — kept ${backup}, not overwriting`);
     }
     return write(await seed());
   }
@@ -132,8 +165,8 @@ export async function save(inv: Inventory): Promise<Inventory> {
     meta: { ...inv.meta, updated: new Date().toISOString() },
     nodes: inv.nodes.map(normalize).filter((n) => n.slug).sort(byLabel),
   };
-  await Bun.write(FILE, JSON.stringify(clean, null, 2) + "\n");
-  return clean;
+  // every admin mutation lands here, so it goes through the atomic write()
+  return write(clean);
 }
 
 export function normalize(n: any): Node {
@@ -155,11 +188,23 @@ export function normalize(n: any): Node {
     cycle: ["monthly", "quarterly", "yearly"].includes(n.cycle) ? n.cycle : "monthly",
     boughtOn: dateStr(n.boughtOn),
     renewsOn: dateStr(n.renewsOn),
+    overrides: normalizeOverrides(n.overrides),
     purpose: str(n.purpose),
     notes: normalizeNotes(n.notes),
     hidden: Boolean(n.hidden),
   };
 }
+
+/** empty/missing keys drop out, so clearing an override really clears it */
+const normalizeOverrides = (v: any): Overrides | undefined => {
+  if (!v || typeof v !== "object") return undefined;
+  const out: Overrides = {};
+  for (const key of SPEC_KEYS) {
+    const val = str(v[key]);
+    if (val) out[key] = val;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
 
 const dateStr = (v: any) => {
   const s = String(v ?? "").trim();

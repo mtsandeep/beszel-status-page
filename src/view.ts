@@ -1,9 +1,7 @@
 /**
- * The public projection of a node.
- *
- * `publicNode` is an allow-list on purpose: only fields the page actually renders
- * are serialised. No system id, no slug, no hub deep link, no private notes — a
- * logged-in operator is the single exception, because their cards show a link.
+ * The public projection of a node — an allow-list: only fields the page renders
+ * are serialised. No id, slug, hub link or notes; a logged-in operator is the
+ * one exception, because their cards show a deep link.
  */
 import * as beszel from "./beszel.ts";
 import * as store from "./store.ts";
@@ -28,16 +26,36 @@ export function matchLive(node: Node, live: beszel.LiveSystem[]) {
 
 export function publicNode(node: Node, live: beszel.LiveSystem | null, hub: string, authed: boolean, yabsCount = 0) {
   const d = live?.details;
-  const liveDisk = live && live.diskTotalGB > 0 ? `${Math.round(live.diskTotalGB)} GB` : null;
+
+  // one "disk" for the page, several volumes behind it: root first, then the
+  // extras. One meter and one spec value; per-volume detail is in the tooltip.
+  const disks: { name: string; totalGB: number; usedGB: number; pct: number | null }[] = [];
+  if (live && live.diskTotalGB > 0) {
+    disks.push({ name: "root", totalGB: live.diskTotalGB, usedGB: live.diskUsedGB, pct: round1(live.disk) });
+  }
+  for (const f of live?.extraFs || []) {
+    if (f.totalGB > 0) disks.push({ name: f.name, totalGB: f.totalGB, usedGB: f.usedGB, pct: f.pct });
+  }
+  const diskTotal = round1(disks.reduce((a, f) => a + f.totalGB, 0));
+  const diskUsed = round1(disks.reduce((a, f) => a + f.usedGB, 0));
+  // 1006.85 GB reads as "1 TB", but 19.49 keeps its half: rounding to whole GB
+  // made the spec line disagree with df on the same host
+  const sizeLabel = (gb: number) =>
+    gb >= 1000 ? `${round1(gb / 1000)} TB` : gb >= 100 ? `${Math.round(gb)} GB` : `${round1(gb)} GB`;
+  const liveDisk =
+    disks.length > 0 ? disks.map((f) => sizeLabel(f.totalGB)).join(" | ") : null;
+  // override → last synced cache → live hub, so an override outlives every sync
+  // and a down hub still shows the last known specification
+  const ov = node.overrides || {};
   const out: Record<string, unknown> = {
     label: node.label,
     provider: node.provider || null,
     plan: node.plan || null,
     location: node.location || null,
-    os: node.os || d?.osName || null,
-    cpu: node.cpu || (d?.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : null),
-    ram: node.ram || (d?.memoryBytes ? fmtMem(d.memoryBytes) : null),
-    disk: node.disk || liveDisk,
+    os: ov.os || node.os || d?.osName || null,
+    cpu: ov.cpu || node.cpu || (d?.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : null),
+    ram: ov.ram || node.ram || (d?.memoryBytes ? fmtMem(d.memoryBytes) : null),
+    disk: ov.disk || node.disk || liveDisk,
     bandwidth: node.bandwidth || null,
     purpose: node.purpose || null,
     price: node.price ?? null,
@@ -48,21 +66,38 @@ export function publicNode(node: Node, live: beszel.LiveSystem | null, hub: stri
     status: live ? live.status : "unknown",
     cpuPct: live && live.status === "up" ? round1(live.cpu) : null,
     memPct: live && live.status === "up" ? round1(live.mem) : null,
-    diskPct: live ? round1(live.disk) : null,
+    // the bar tracks the fullest volume, so a root filling up behind an empty
+    // data drive never hides (per-volume numbers are in the tooltip)
+    diskPct: disks.length
+      ? round1(
+          Math.max(
+            ...disks.map((f) =>
+              f.totalGB > 0 ? ((f.usedGB || 0) / f.totalGB) * 100 : Number(f.pct) || 0,
+            ),
+          ),
+        )
+      : null,
     load: live?.load || null,
     threads: d?.threads || d?.cores || null,
+    // cpu line tooltip: which silicon, and what it runs — hub facts, never overridden
+    cpuModel: d?.cpuModel || null,
+    arch: d?.arch || null,
     uptimeDays: live && live.status === "up" ? Math.floor(live.uptime / 86400) : null,
     memTotalBytes: live?.memTotalBytes || d?.memoryBytes || null,
     memUsedBytes: live?.memUsedBytes ?? null,
     swapTotalBytes: live?.swapTotalBytes ?? null,
     swapUsedBytes: live?.swapUsedBytes ?? null,
+    // root filesystem on its own, for the fleet total
     diskTotalGB: live?.diskTotalGB ?? null,
     diskUsedGB: live?.diskUsedGB ?? null,
-    extraFs: (live?.extraFs || []).map((f) => ({ name: f.name, totalGB: f.totalGB, usedGB: f.usedGB, pct: f.pct })),
+    // every volume, root included, in the order they should be listed
+    disks,
+    diskTotalAllGB: diskTotal || null,
+    diskUsedAllGB: diskUsed || null,
   };
   if (authed) out.beszelUrl = live ? `${hub}/system/${live.id}` : hub || null;
-  // a benchmark handle only exists when there is something to show, and it is a
-  // hash, so the client can fetch runs without ever learning the slug
+  // a benchmark handle exists only when there is something to show, and it is a
+  // hash — the client fetches runs without learning the slug
   if (yabsCount > 0) {
     out.yabsId = yabs.pubId(node.slug);
     out.yabsCount = yabsCount;

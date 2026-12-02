@@ -1,12 +1,7 @@
 /**
- * Tab strip shared by the public page and the console.
- *
- * Shows as many run tabs as actually fit in the row, then folds the rest into a
- * dropdown — no horizontal scrollbar at all, native or otherwise.
- *
- * Usage:
+ * Tab strip shared by the public page and the console: as many run tabs as fit,
+ * the rest folded into a dropdown — no horizontal scrollbar.
  *   paintYtabs({ strip, wrap, runs, active, fmt, onSelect })
- * where strip is the .yabs-tabs element, wrap the .ytab-menuwrap element.
  */
 (function () {
   const RESERVE = 52; // room for the "more" button when it appears
@@ -70,8 +65,8 @@
       )
       .join("");
 
-    // wire the strip BEFORE any early return: when every tab fits there is no
-    // dropdown, and an early return here left the tabs inert
+    // wire the strip before any early return: when every tab fits there is no
+    // dropdown, and returning first left the tabs inert
     const pick = (e) => {
       const b = e.target.closest("[data-tab]");
       if (!b) return;

@@ -1,11 +1,7 @@
 /**
- * vpsfx — public VPS inventory + private operator console.
- *
- * The public side never touches Beszel with credentials in the browser: the
- * server merges data/inventory.json with a cached Beszel snapshot and publishes
- * an allow-listed summary. Charts and history stay in Beszel, where we link out.
- *
- * Everything below is wiring; the behaviour lives in src/.
+ * vpsfx — public inventory + private operator console.
+ * Beszel credentials stay server-side; the browser only ever sees an
+ * allow-listed summary (see src/view.ts). Charts and history stay in Beszel.
  */
 import * as beszel from "./src/beszel.ts";
 import * as store from "./src/store.ts";
@@ -37,8 +33,7 @@ const server = Bun.serve({
 
 warnAboutInsecureDefaults();
 
-// materialise data/inventory.json + data/yabs.json before the first request, so a
-// fresh clone has the full structure on disk and nothing exists only in memory
+// create the data files before the first request, so a fresh clone has them on disk
 const inventory = await store.load();
 await yabs.ensure();
 console.log(`inventory: ${inventory.nodes.length} node(s) · data/inventory.json`);

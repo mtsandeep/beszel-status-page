@@ -1,7 +1,4 @@
-/**
- * Operator console API. Every route here requires a valid session cookie; the
- * public page never touches this module.
- */
+/** Operator console API — every route requires a session cookie. */
 import * as beszel from "../beszel.ts";
 import * as store from "../store.ts";
 import * as yabs from "../yabs.ts";
@@ -100,8 +97,7 @@ export async function handleAdmin(req: Request, path: string) {
     return json({ error: "method not allowed" }, 405);
   }
 
-  // live preview for the settings form: the block-letter font lives server-side,
-  // so the client asks rather than shipping a second copy of it
+  // the block-letter font lives server-side, so the client asks for a preview
   if (path === "/api/admin/logo" && req.method === "POST") {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const mode = String(body.mode ?? "auto").trim();
@@ -112,8 +108,7 @@ export async function handleAdmin(req: Request, path: string) {
     return json({ mode, lines, width: Math.max(0, ...lines.map((l) => l.length)) });
   }
 
-  // save the logo by itself, so the art panel has its own button instead of
-  // sharing the site form's save
+  // the art panel saves on its own, so it never shares the site form's save
   if (path === "/api/admin/logo" && req.method === "PUT") {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const mode = String(body.mode ?? "").trim();
@@ -134,8 +129,7 @@ export async function handleAdmin(req: Request, path: string) {
     return json({ ok: snap.ok, at: snap.at, error: snap.error || null, systems: snap.systems.length });
   }
 
-  // create inventory rows for any Beszel system we do not track yet, pulling the
-  // hardware specs we can read straight from system_details
+  // create inventory rows for untracked systems, specs from system_details
   if (path === "/api/admin/sync" && req.method === "POST") {
     const snap = await beszel.snapshot(true);
     if (snap.mock) return json({ error: "mock mode — configure BESZEL_* in .env first" }, 400);
@@ -146,8 +140,8 @@ export async function handleAdmin(req: Request, path: string) {
     let added = 0;
     let refreshed = 0;
 
-    // specs are derived facts: always re-derive them from the hub so formatting
-    // fixes (and hardware changes) land without anyone re-entering data
+    // specs are re-derived from the hub every sync. `node.overrides` is absent
+    // on purpose: the operator's values are the one thing a sync never touches.
     for (const node of inv.nodes) {
       const d = node.id ? byId.get(node.id)?.details : undefined;
       if (!d) continue;

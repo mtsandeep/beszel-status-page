@@ -1,12 +1,7 @@
 /**
- * Block-letter banner — figlet's ANSI Shadow, baked into a table.
- *
- * The hero art used to be a hard-coded <pre> spelling "vpsfx", which meant the
- * title was a lie the moment anyone changed it in settings. The glyphs are now
- * data, generated once from the font and checked in, so the server can draw any
- * title without pulling figlet in as a runtime dependency.
- *
- * Only glyphs the font actually has are kept; anything else renders as a space.
+ * Block-letter banner — figlet's ANSI Shadow baked into a table, so the server
+ * can draw any title without a runtime dependency. Glyphs the font lacks
+ * render as a space.
  */
 
 /** rows per glyph */

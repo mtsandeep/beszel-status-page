@@ -1,10 +1,7 @@
 /**
- * Theme application.
- *
- * The palette lives in themes.css; the choice lives on the server (settings
- * page) and is already painted onto <html> when the page is served. This file
- * only needs to apply a theme at runtime — the operator console does that for
- * an instant preview before the save lands.
+ * Runtime theme application. The palette lives in themes.css and the saved
+ * choice is already on <html> when the page is served; this only re-applies a
+ * theme in place, which is what the settings preview uses.
  */
 (function () {
   const root = document.documentElement;

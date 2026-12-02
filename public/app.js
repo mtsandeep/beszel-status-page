@@ -60,34 +60,38 @@ const esc = (s) =>
 
   let running = false;
   let mode = "";
+  // exactly one loop: `raf` is the handle we own, `gen` invalidates callbacks
+  // that were queued before a theme switch or a tab hide
+  let raf = 0;
+  let gen = 0;
+  let lastT = 0;
+  let rainAcc = 0;
+  const RAIN_STEP = 0.07;  // seconds per row — the original fixed cadence
+  const MAX_STEP = 0.05;   // a frozen tab resumes with a 50ms step, not a 20-minute jump
 
-  function rainFrame(t) {
-    if (!running || mode !== "rain") return;
-    if (t - rainFrame.last > 70) {
-      rainFrame.last = t;
-      ctx.fillStyle = PALETTE.fade;
-      ctx.fillRect(0, 0, innerWidth, innerHeight);
-      for (let i = 0; i < cols; i++) {
+  function drawRain(rows) {
+    ctx.fillStyle = PALETTE.fade;
+    ctx.fillRect(0, 0, innerWidth, innerHeight);
+    for (let i = 0; i < cols; i++) {
+      const y = drops[i] * size;
+      if (y > -size && y < innerHeight) {
         const glyph = glyphs[(Math.random() * glyphs.length) | 0];
-        const y = drops[i] * size;
         ctx.fillStyle = Math.random() > 0.965 ? PALETTE.spark : PALETTE.accent;
         ctx.fillText(glyph, i * size, y);
-        if (y > innerHeight && Math.random() > 0.985) drops[i] = 0;
-        else drops[i] += 1;
       }
+      drops[i] += rows;
+      if (drops[i] * size > innerHeight && Math.random() > 0.985) drops[i] = 0;
     }
-    requestAnimationFrame(rainFrame);
   }
-  rainFrame.last = 0;
 
-  function snowFrame(t) {
-    if (!running || mode !== "snow") return;
+  function drawSnow(dt) {
+    const f60 = dt * 60; // the seeds were tuned as per-frame values at 60fps
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     ctx.fillStyle = PALETTE.snow;
     ctx.globalAlpha = 0.9;
     for (const f of flakes) {
-      f.y += f.vy;
-      f.x += Math.sin(t / 1400 + f.phase) * f.sway * 0.4;
+      f.y += f.vy * f60;
+      f.x += Math.sin(performance.now() / 1400 + f.phase) * f.sway * 0.4 * f60;
       if (f.y - f.r > innerHeight) {
         f.y = -f.r;
         f.x = Math.random() * innerWidth;
@@ -99,29 +103,60 @@ const esc = (s) =>
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    requestAnimationFrame(snowFrame);
+  }
+
+  /** the only rAF callback: it owns the clock, so no two loops can ever run */
+  function frame(t) {
+    if (!running) return;
+    const mine = gen;
+    const dt = lastT ? Math.min((t - lastT) / 1000, MAX_STEP) : 0;
+    lastT = t;
+    if (mode === "snow") drawSnow(dt);
+    else if (dt > 0) {
+      rainAcc += dt;
+      if (rainAcc >= RAIN_STEP) {
+        drawRain(rainAcc / RAIN_STEP);
+        rainAcc = 0;
+      }
+    }
+    if (gen !== mine || !running) return; // a switch happened mid-draw
+    raf = requestAnimationFrame(frame);
   }
 
   function stop() {
     running = false;
+    gen++;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
     mode = "";
+    lastT = 0;
+    rainAcc = 0;
     ctx.clearRect(0, 0, innerWidth, innerHeight);
   }
 
   function start() {
+    // cancel first, then decide: a stale callback must never outlive its theme
+    const wasSnow = mode === "snow";
+    stop();
     readPalette();
     const want = fx();
-    if (want !== "rain" && want !== "snow") return stop();
-    if (running && mode === want) return;
+    if (want !== "rain" && want !== "snow") return;
+    if (want === "snow" && (!wasSnow || !flakes.length)) seedSnow();
     running = true;
     mode = want;
-    if (want === "snow") seedSnow();
-    requestAnimationFrame(want === "snow" ? snowFrame : rainFrame);
+    gen++;
+    raf = requestAnimationFrame(frame);
   }
 
   resize();
   addEventListener("resize", resize, { passive: true });
   document.addEventListener("vpsfx:theme", start);
+  // a hidden tab stops animating (and stops burning battery); coming back
+  // restarts on a fresh clock instead of catching up in one giant step
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+    else start();
+  });
   start();
 })();
 
@@ -143,9 +178,8 @@ const esc = (s) =>
 })();
 
 /* ------------------------------------------------------------------- bars */
-/** Meters are CSS-driven so they fill the card's full width; the block texture
- *  comes from a segmented repeating-gradient rather than fixed-width glyphs.
- *  `tip` (optional) renders a tooltip anchored to the bar, not the spec row. */
+/** CSS-driven meters: a segmented gradient fills the card width. `tip` anchors
+ *  a tooltip to the bar rather than the spec row. */
 function meterRow(k, pct, off = false, tip = "", label = null) {
   const clamp = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   const state = pct == null || off ? " off" : pct >= 90 ? " crit" : pct >= 75 ? " warn" : "";
@@ -199,6 +233,18 @@ const fmtSize = (b) => {
   return `${gb % 1 === 0 ? gb : Number(gb.toFixed(1))} GB`;
 };
 
+/** Disk values arrive in GB; whole-GB rounding threw detail away ("0.4 GB" →
+ *  "0 GB", 19.49 → "19" while df said 20). Pick the unit that stays honest. */
+const fmtGB = (gb) => {
+  if (gb == null || !Number.isFinite(Number(gb))) return "—";
+  const v = Number(gb);
+  if (v <= 0) return "0 GB";
+  if (v >= 100) return `${nf(Math.round(v))} GB`;
+  if (v >= 1) return `${Number(v.toFixed(1))} GB`;
+  if (v >= 0.001) return `${Number((v * 1024).toFixed(1))} MB`;
+  return `${Math.round(v * 1024 * 1024)} KB`;
+};
+
 /** "160 GB NVMe" -> 160 (as GB); returns null when unparseable */
 function declaredGB(s) {
   const m = String(s || "").match(/([\d.]+)\s*(tb|gb|mb)/i);
@@ -237,6 +283,22 @@ const matchesSearch = (n, term) =>
 /** one shared bar-chart glyph for both views' beszel links */
 const ICON_GAUGE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.7 9.1a4.9 4.9 0 1 1 8.6 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6 8.3 8.5 4.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="8.5" r="0.85"/></svg>`;
 const ICON_CHEV = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M4.6 2.6 8 6l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** one glyph per spec kind: list view shows this instead of the word */
+const SPEC_ICON = {
+  cpu: '<rect x="3" y="3" width="6" height="6" rx="1"/><path d="M4.6 1v2M7.4 1v2M4.6 9v2M7.4 9v2M1 4.6h2M1 7.4h2M9 4.6h2M9 7.4h2"/>',
+  ram: '<rect x="1" y="3.4" width="10" height="5.2" rx="1"/><path d="M3 8.6v1.6M5 8.6v1.6M7 8.6v1.6M9 8.6v1.6"/>',
+  disk: '<ellipse cx="6" cy="3.3" rx="4.2" ry="1.7"/><path d="M1.8 3.3v5.4c0 .94 1.88 1.7 4.2 1.7s4.2-.76 4.2-1.7V3.3"/><path d="M1.8 6.1c0 .94 1.88 1.7 4.2 1.7s4.2-.76 4.2-1.7"/>',
+  net: '<path d="M2.2 9.4 9.4 2.2"/><path d="M4.6 2.2h4.8v4.8"/>',
+  // the glyph beszel itself uses, drawn from a 256 box
+  os: '<path fill="currentColor" stroke="none" d="M231 217a12 12 0 0 1-16-2c-2-1-35-44-35-127a52 52 0 1 0-104 0c0 83-33 126-35 127a12 12 0 0 1-18-14c0-1 29-39 29-113a76 76 0 1 1 152 0c0 74 29 112 29 113a12 12 0 0 1-2 16m-127-97a16 16 0 1 0-16-16 16 16 0 0 0 16 16m64-16a16 16 0 1 0-16 16 16 16 0 0 0 16-16m-73 51 28 12a12 12 0 0 0 10 0l28-12a12 12 0 0 0-10-22l-23 10-23-10a12 12 0 0 0-10 22m33 29a57 57 0 0 0-39 15 12 12 0 0 0 17 18 33 33 0 0 1 44 0 12 12 0 1 0 17-18 57 57 0 0 0-39-15"/>',
+};
+// most glyphs are 12-unit line art; beszel's own mark arrives as a filled 256 path
+const SPEC_VIEWBOX = { os: "0 0 256 256" };
+const specIcon = (k) =>
+  `<svg class="spec-ico" viewBox="${SPEC_VIEWBOX[k] || "0 0 12 12"}" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">${
+    SPEC_ICON[k] || ""
+  }</svg>`;
+
 const ICON_CHART = `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true" class="ico-chart"><rect x="0.5" y="5.5" width="2.2" height="4"/><rect x="3.9" y="2" width="2.2" height="7.5"/><rect x="7.3" y="4" width="2.2" height="5.5"/></svg>`;
 
 /** renders the fleet from the last snapshot, honouring the search box + view mode */
@@ -256,8 +318,8 @@ function renderGrid() {
         : `<div class="loading">no nodes published yet.</div>`;
   } else {
     grid.innerHTML = shown.map(card).join("");
-    // entry animation belongs to the first paint only — later 60s refreshes
-    // replace the markup, and re-animating makes the rows look like they jump
+    // first paint only: a 60s refresh replaces the markup, and re-animating
+    // the rows makes them look like they jump
     if (FIRST_PAINT) FIRST_PAINT = false;
     else grid.classList.add("stable");
   }
@@ -313,8 +375,8 @@ function card(n, i) {
         alive ? "host reports no swap device" : "host offline · last report had no swap"
       }</div>`;
 
-  // load average rides next to the cpu %: same minute-resolution sample, so a
-  // 1-min cpu bar and the 1-min load number describe the same window
+  // same minute-resolution sample, so the 1-min cpu bar and 1-min load
+  // describe the same window
   const la = Array.isArray(n.load) ? n.load.map((x) => Number(x) || 0) : null;
   const thr = n.threads || 0;
   const loadPct = la && thr ? (la[0] / thr) * 100 : null;
@@ -324,27 +386,53 @@ function card(n, i) {
       )} · 15m ${la[2].toFixed(2)}${thr ? ` · ${thr} threads` : ""}</div>`
     : `load not reported<div class='tip-dim'>agent did not send load average</div>`;
 
-  const dGB = n.diskTotalGB || declaredGB(n.disk);
-  const dUsed = n.diskUsedGB;
-  const diskTip =
-    dGB && dUsed
-      ? `${nf(Math.round(dUsed * 10) / 10)} GB used<div class='tip-dim'>${nf(Math.round(dGB))} GB total · ~${nf(
-          Math.round((dGB - dUsed) * 10) / 10,
-        )} GB free</div>`
-      : dGB
-        ? `${n.diskPct != null ? `${n.diskPct.toFixed(1)}% used` : "—"}<div class='tip-dim'>${nf(
-            Math.round(dGB),
-          )} GB total</div>`
-        : n.diskPct != null
-          ? `${n.diskPct.toFixed(1)}% used<div class='tip-dim'>capacity not reported</div>`
-          : "";
+  // one tooltip section per volume, root first, so a three-disk box stays
+  // readable
+  const vol =
+    Array.isArray(n.disks) && n.disks.length
+      ? n.disks
+      : n.diskTotalGB
+        ? [{ name: "root", totalGB: n.diskTotalGB, usedGB: n.diskUsedGB, pct: n.diskPct }]
+        : [];
+  const gb = fmtGB;
+  const diskTip = vol.length
+    ? vol
+        .map((f) => {
+          const total = Number(f.totalGB) || 0;
+          const used = Number(f.usedGB) || 0;
+          const head =
+            total > 0
+              ? `${gb(used)} used<div class='tip-dim'>${gb(total)} total${
+                  total > used ? ` · ~${gb(total - used)} free` : ""
+                }</div>`
+              : `${f.pct != null ? `${Number(f.pct).toFixed(1)}% used` : "—"}<div class='tip-dim'>capacity not reported</div>`;
+          return `<div class='tip-sec'><span class='tip-name'>${esc(f.name)}</span>${head}</div>`;
+        })
+        .join("")
+    : n.diskPct != null
+      ? `${Number(n.diskPct).toFixed(1)}% used<div class='tip-dim'>capacity not reported</div>`
+      : "";
+  // the cpu spec is the one row worth hovering: "1 vCPU / 1 thr" says nothing
+  // about the silicon behind it
+  const cpuTip = n.cpuModel
+    ? `${esc(n.cpuModel)}${
+        n.arch ? `<div class='tip-dim'>arch ${esc(n.arch)}</div>` : ""
+      }`
+    : "";
 
+  // grouped in a div so the glyph and its value stay together when the row wraps
+  const spec = (k, label, val, tip = "") =>
+    val
+      ? `<div class="spec${tip ? " has-tip" : ""}" data-k="${k}">${specIcon(k)}<dt>${label}</dt><dd>${
+          tip ? `<span class="spec-tip" data-tip="${tip}">${esc(val)}</span>` : esc(val)
+        }</dd></div>`
+      : "";
   const specs = [
-    n.cpu ? `<dt>cpu</dt><dd>${esc(n.cpu)}</dd>` : "",
-    n.ram ? `<dt>ram</dt><dd>${esc(n.ram)}</dd>` : "",
-    n.disk ? `<dt>disk</dt><dd>${esc(n.disk)}</dd>` : "",
-    n.bandwidth ? `<dt>net</dt><dd>${esc(n.bandwidth)}</dd>` : "",
-    n.os ? `<dt>os</dt><dd>${esc(n.os)}</dd>` : "",
+    spec("cpu", "cpu", n.cpu, cpuTip),
+    spec("ram", "ram", n.ram),
+    spec("disk", "disk", n.disk),
+    spec("net", "net", n.bandwidth),
+    spec("os", "os", n.os),
   ].join("");
 
   const renewal =
@@ -402,25 +490,6 @@ function card(n, i) {
       ${meterRow("mem", alive ? n.memPct : null, !alive, memTip)}
       ${meterRow("swap", swapPct, !hasSwap, swapTip, hasSwap ? null : "none")}
       ${meterRow("disk", n.diskPct, false, diskTip)}
-      ${(n.extraFs || [])
-        .map((f) => {
-          const total = f.totalGB;
-          const used = f.usedGB;
-          const pct = f.pct != null ? f.pct : total > 0 ? (used / total) * 100 : null;
-          // "sdc1__Media" means: sdc1 is the device, "Media" is the display name
-          const disp = f.name.includes("__") ? f.name.split("__")[1] : f.name;
-          const label = disp.length > 8 ? `${disp.slice(0, 7)}…` : disp;
-          const tip =
-            total > 0
-              ? `${nf(Math.round(used * 10) / 10)} GB used<div class='tip-dim'>${nf(
-                  Math.round(total),
-                )} GB total · ~${nf(Math.round((total - used) * 10) / 10)} GB free · ${esc(f.name)}</div>`
-              : `${pct != null ? `${pct.toFixed(1)}% used` : "—"}<div class='tip-dim'>${esc(
-                  f.name,
-                )} · capacity not reported</div>`;
-          return meterRow(label, pct, false, tip);
-        })
-        .join("")}
     </div>
 
     ${n.purpose ? `<p class="purpose">// ${esc(n.purpose)}</p>` : ""}
@@ -428,6 +497,11 @@ function card(n, i) {
     <div class="card-foot">
       <span>${alive && up ? `<span class="dim">up</span> ${up} · ` : ""}${renewal}</span>
       <span>${price}</span>
+      ${
+        // the foot row is only a row in list view; the purpose follows the
+        // footer there instead of sitting above the specs
+        n.purpose ? `<span class="purpose-inline">// ${esc(n.purpose)}</span>` : ""
+      }
     </div>
 
     ${
@@ -459,8 +533,7 @@ function outlet(summary) {
   const d = summary.totals.nextRenewalDays;
   $("#t-renew").innerHTML = d == null ? "—" : `${d}<small> days</small>`;
 
-  // the server already painted the theme into the shell; re-apply only if it
-  // changed while this tab was open (settings save)
+  // re-apply only if the theme changed while this tab was open (settings save)
   const theme = summary.meta?.theme;
   if (theme && window.vpsfxTheme && window.vpsfxTheme.current() !== theme) {
     window.vpsfxTheme.apply(theme, summary.meta?.themeFx);

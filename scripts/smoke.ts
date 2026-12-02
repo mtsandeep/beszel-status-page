@@ -1,5 +1,5 @@
 
-const BASE = "http://localhost:4317";
+const BASE = process.env.SMOKE_BASE || "http://localhost:4317";
 let cookie = "";
 const call = async (p: string, init: any = {}) => {
   const r = await fetch(BASE + p, { ...init, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) } });
@@ -18,6 +18,22 @@ ok("  hub absent", !("hub" in r.j.beszel));
 ok("  beszel link", r.j.beszel.link);
 ok("  meta", Object.keys(r.j.meta || {}).join(","));
 ok("  totals", JSON.stringify(r.j.totals));
+// disk: one meter per host, per-volume detail only in the tooltip payload
+const nodes = r.j.nodes || [];
+ok("  disks[] on every node", nodes.every((n: any) => Array.isArray(n.disks)));
+ok("  extraFs gone", nodes.every((n: any) => !("extraFs" in n)));
+const multi = nodes.filter((n: any) => (n.disks || []).length > 1);
+ok("  multi-volume hosts", multi.length ? multi.map((n: any) => n.label).join(", ") : "none configured");
+ok("  joined disk spec", multi.length ? multi.every((n: any) => n.disk.includes(" | ")) : "n/a");
+ok(
+  "  bar tracks fullest",
+  multi.length
+    ? multi.every((n: any) => {
+        const worst = Math.max(...n.disks.map((f: any) => (f.totalGB > 0 ? ((f.usedGB || 0) / f.totalGB) * 100 : f.pct || 0)));
+        return Math.abs(n.diskPct - worst) <= 0.2;
+      })
+    : "n/a",
+);
 
 r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: "wrong" }) });
 ok("login wrong pw", `${r.status} ${JSON.stringify(r.j)}`);
@@ -46,8 +62,7 @@ ok("settings save", `${r.status} ${r.j.theme}`);
 r = await call("/api/admin/settings", { method: "GET" });
 ok("settings persisted", `${r.j.title === keep.title && r.j.theme === keep.theme}`);
 
-// logo: drawn from the title, or pasted — the same renderer serves the page and
-// the settings preview, so what the operator sees is what ships
+// logo: one renderer serves the page and the settings preview
 r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ title: "vpsfx", mode: "auto" }) });
 const drawn = (r.j.lines || []).join("\n");
 ok("logo auto rows", `${r.j.lines?.length} rows, widest ${r.j.width}`);
@@ -90,6 +105,9 @@ ok("yabs add", `${r.status} runs=${r.j.runs?.length}`);
 const runId = r.j.runs?.[0]?.id;
 r = await call("/api/admin/node/example-node/yabs");  ok("yabs list", r.status + " runs=" + r.j.runs?.length);
 r = await call("/api/summary");
+// the cpu spec's hover needs the silicon and the architecture on the public node
+const hw = r.j.nodes.find((n: any) => n.cpuModel);
+ok("public cpu model/arch", hw ? `${hw.cpuModel} / ${hw.arch}` : "missing");
 const node = r.j.nodes.find((n: any) => n.yabsId);
 ok("public yabsId/count", node ? `${node.yabsId} / ${node.yabsCount}` : "missing");
 r = await call(`/api/yabs/${node.yabsId}`);  ok("public yabs fetch", `${r.status} runs=${r.j.runs?.length} ip-masked=${!/(\d+\.\d+\.\d+\.\d+)/.test(r.j.runs?.[0]?.raw||'')}`);
@@ -101,6 +119,29 @@ r = await call("/api/admin/node/example-node", { method: "PUT", body: JSON.strin
 ok("node save", `${r.status} notes=${r.j.node?.notes?.length}`);
 r = await call("/api/admin/state");          ok("notes persisted", r.j.inventory.nodes.find((n:any)=>n.slug==="example-node").notes.length);
 r = await call("/api/admin/node/example-node", { method: "PUT", body: JSON.stringify({ notes: [] }) }); ok("notes cleared", r.j.node?.notes?.length);
+
+// spec overrides: the operator's word beats the hub's, and sync must not touch it
+const TMP = "smoke-override";
+r = await call(`/api/admin/node/${TMP}`, {
+  method: "PUT",
+  body: JSON.stringify({ label: "smoke override test", hidden: true, overrides: { cpu: "9 vCPU smoke", disk: "1 TB smoke" } }),
+});
+ok("override put", `${r.status} ${JSON.stringify(r.j.node?.overrides)}`);
+r = await call("/api/admin/state");
+const ovStored = (r.j.inventory?.nodes || []).find((n: any) => n.slug === TMP);
+ok("override stored", JSON.stringify(ovStored?.overrides));
+r = await call("/api/admin/sync", { method: "POST" });
+if (r.j.added === 0) {
+  r = await call("/api/admin/state");
+  const after = (r.j.inventory?.nodes || []).find((n: any) => n.slug === TMP);
+  ok("override survives sync", JSON.stringify(after?.overrides));
+} else {
+  ok("override survives sync", `skipped — sync added ${r.j.added} node(s), inventory not settled`);
+}
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ overrides: { cpu: "  ", disk: "" } }) });
+ok("override cleared when blank", `${r.j.node?.overrides === undefined ? "undefined ✅" : JSON.stringify(r.j.node?.overrides)}`);
+r = await call(`/api/admin/node/${TMP}`, { method: "DELETE" });
+ok("override test node removed", r.status);
 
 // pages + assets
 for (const p of ["/", "/admin", "/admin/settings", "/settings.js", "/console.js", "/style.css", "/themes.css", "/app.js", "/admin.js", "/ytabs.js", "/theme.js", "/vendor/tippy.umd.min.js", "/nope", "/../server.ts"]) {
