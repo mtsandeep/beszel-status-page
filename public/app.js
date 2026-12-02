@@ -1,4 +1,4 @@
-/* vpsfx public page — ambient effects, boot line, fleet cards */
+/* beszel-status-page — public page: ambient effects, boot line, fleet cards */
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
@@ -150,7 +150,7 @@ const esc = (s) =>
 
   resize();
   addEventListener("resize", resize, { passive: true });
-  document.addEventListener("vpsfx:theme", start);
+  document.addEventListener("bsp:theme", start);
   // a hidden tab stops animating (and stops burning battery); coming back
   // restarts on a fresh clock instead of catching up in one giant step
   document.addEventListener("visibilitychange", () => {
@@ -199,7 +199,7 @@ function initTips() {
   tips.forEach((i) => i.destroy());
   tips = window.tippy("[data-tip]", {
     allowHTML: true,
-    theme: "vpsfx",
+    theme: "bsp",
     placement: "top",
     maxWidth: 360,
     duration: 130,
@@ -275,7 +275,7 @@ let LAST = null;
 /** what the operator publishes; the server sends it with every summary */
 let SHOW = { pricing: true, renewals: true, plans: true, benchmarks: true };
 let SEARCH = "";
-let VIEW = localStorage.getItem("vpsfx-view") === "list" ? "list" : "grid";
+let VIEW = localStorage.getItem("bsp-view") === "list" ? "list" : "grid";
 /** true until the fleet has been painted once, so only the first paint animates */
 let FIRST_PAINT = true;
 
@@ -344,7 +344,7 @@ document.querySelectorAll(".vt").forEach((btn) => {
   btn.classList.toggle("active", btn.dataset.view === VIEW);
   btn.addEventListener("click", () => {
     VIEW = btn.dataset.view;
-    localStorage.setItem("vpsfx-view", VIEW);
+    localStorage.setItem("bsp-view", VIEW);
     document.querySelectorAll(".vt").forEach((b) => b.classList.toggle("active", b === btn));
     renderGrid();
   });
@@ -559,8 +559,8 @@ function outlet(summary) {
 
   // re-apply only if the theme changed while this tab was open (settings save)
   const theme = summary.meta?.theme;
-  if (theme && window.vpsfxTheme && window.vpsfxTheme.current() !== theme) {
-    window.vpsfxTheme.apply(theme, summary.meta?.themeFx);
+  if (theme && window.bspTheme && window.bspTheme.current() !== theme) {
+    window.bspTheme.apply(theme, summary.meta?.themeFx);
   }
 
   // only overwrite when there is something to show, so the line never blanks out
@@ -689,8 +689,8 @@ async function load() {
 load();
 setInterval(load, 60_000);
 
-/** read-only handle on the last snapshot, handy from devtools (`vpsfx.last`) */
-window.vpsfx = {
+/** read-only handle on the last snapshot, handy from devtools (`bsp.last`) */
+window.bsp = {
   get last() {
     return LAST;
   },

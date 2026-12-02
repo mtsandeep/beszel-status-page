@@ -1,11 +1,11 @@
 # docker compose up -d
 #
-# the inventory lives in the vpsfx-data volume, so rebuilding the image or
+# the inventory lives in the bsp-data volume, so rebuilding the image or
 # pulling a new one leaves the operator's nodes, notes and benchmarks alone.
 services:
-  vpsfx:
+  beszel-status-page:
     build: .
-    image: vpsfx:latest
+    image: beszel-status-page:latest
     restart: unless-stopped
     env_file:
       # optional: without a .env the app starts in mock mode with a placeholder password
@@ -16,9 +16,9 @@ services:
       PORT: 4317
       DATA_DIR: /data
     ports:
-      - "${VPSFX_PORT:-4317}:4317"
+      - "${HOST_PORT:-4317}:4317"
     volumes:
-      - vpsfx-data:/data
+      - bsp-data:/data
       # to edit the JSON files directly from the host, swap the line above for:
       # - ./data:/data
     healthcheck:
@@ -29,4 +29,4 @@ services:
       retries: 3
 
 volumes:
-  vpsfx-data:
+  bsp-data:

@@ -1,5 +1,5 @@
 /**
- * vpsfx — public inventory + private operator console.
+ * beszel-status-page — public inventory + private operator console.
  * Beszel credentials stay server-side; the browser only ever sees an
  * allow-listed summary (see src/view.ts). Charts and history stay in Beszel.
  */
@@ -37,5 +37,5 @@ warnAboutInsecureDefaults();
 const inventory = await store.load();
 await yabs.ensure();
 console.log(`inventory: ${inventory.nodes.length} node(s) · data/inventory.json`);
-console.log(`vpsfx listening on http://localhost:${server.port}`);
+console.log(`beszel-status-page listening on http://localhost:${server.port}`);
 console.log(`beszel: ${beszel.isConfigured() ? beszel.hubUrl() : "not configured (mock mode)"}`);

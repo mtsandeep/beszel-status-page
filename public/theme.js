@@ -10,10 +10,10 @@
     if (!theme) return;
     root.dataset.theme = theme;
     if (fx) root.dataset.fx = fx;
-    document.dispatchEvent(new CustomEvent("vpsfx:theme", { detail: { theme, fx } }));
+    document.dispatchEvent(new CustomEvent("bsp:theme", { detail: { theme, fx } }));
   }
 
-  window.vpsfxTheme = {
+  window.bspTheme = {
     apply,
     current: () => root.dataset.theme,
   };

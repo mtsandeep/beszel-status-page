@@ -41,7 +41,7 @@ r = await call("/api/admin/settings");      ok("anon settings", `${r.status} ${J
 r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ mode: "auto" }) });
 ok("anon logo preview", `${r.status}`);
 
-r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || "vpsfx-console" }) });
+r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || "changeme" }) });
 ok("login right pw", `${r.status}`);
 
 r = await call("/api/summary");              ok("summary authed hub", r.j.beszel.hub || "none");
@@ -77,7 +77,7 @@ vis = await call("/api/summary");
 ok("published again", `${(vis.j.nodes || []).filter((n: any) => n.price != null).length} priced`);
 
 // logo: one renderer serves the page and the settings preview
-r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ title: "vpsfx", mode: "auto" }) });
+r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ title: "beszel status page", mode: "auto" }) });
 const drawn = (r.j.lines || []).join("\n");
 ok("logo auto rows", `${r.j.lines?.length} rows, widest ${r.j.width}`);
 ok("logo draws the title", `${drawn.includes("██") && drawn.includes("╚═╝")}`);

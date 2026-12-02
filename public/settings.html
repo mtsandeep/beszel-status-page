@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>vpsfx :: settings</title>
+    <title>beszel status page :: settings</title>
     <meta name="robots" content="noindex, nofollow" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/themes.css" />
@@ -49,7 +49,7 @@
           <div class="settings">
             <div class="field">
               <label for="set-title">title</label>
-              <input id="set-title" type="text" maxlength="60" placeholder="vpsfx" autocomplete="off" spellcheck="false" />
+              <input id="set-title" type="text" maxlength="60" placeholder="beszel status page" autocomplete="off" spellcheck="false" />
             </div>
             <div class="field">
               <label for="set-theme">theme</label>
@@ -77,6 +77,11 @@
             <label class="radio"><input type="radio" name="logo-mode" id="logo-auto" value="auto" checked /><span>draw from title</span></label>
             <label class="radio"><input type="radio" name="logo-mode" id="logo-custom" value="custom" /><span>custom ascii</span></label>
             <span class="small dim" id="logo-hint"></span>
+          </div>
+          <div class="field wide">
+            <label for="set-wordmark">hero wordmark</label>
+            <input id="set-wordmark" type="text" maxlength="24" placeholder="beszel sp" autocomplete="off" spellcheck="false" />
+            <span class="small dim">drawn as block letters above the prompt — blank falls back to the title</span>
           </div>
           <div class="field wide" id="logo-custom-field" hidden>
             <label for="set-logo">custom art</label>

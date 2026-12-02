@@ -1,4 +1,4 @@
-/* vpsfx /admin/settings — title, tagline, theme, logo */
+/* beszel-status-page — /admin/settings: title, tagline, theme, logo, visibility */
 
 import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
 
@@ -52,7 +52,12 @@ function previewArt() {
   previewTimer = setTimeout(async () => {
     const res = await api("/api/admin/logo", {
       method: "POST",
-      body: JSON.stringify({ title: $("#set-title").value, mode: mode(), custom: $("#set-logo").value }),
+      body: JSON.stringify({
+        title: $("#set-title").value,
+        mode: mode(),
+        custom: $("#set-logo").value,
+        wordmark: $("#set-wordmark").value,
+      }),
     });
     if (res.error) {
       box.textContent = res.error;
@@ -69,7 +74,7 @@ function fill(res) {
     title: res.title || "",
     tagline: res.tagline || "",
     theme: res.theme || "",
-    logo: { mode: res.logo?.mode || "auto", custom: res.logo?.custom || "" },
+    logo: { mode: res.logo?.mode || "auto", custom: res.logo?.custom || "", wordmark: res.logo?.wordmark || "" },
     public: { ...(res.public || {}) },
   };
   if (res.logoLimits) LIMITS = res.logoLimits;
@@ -77,6 +82,8 @@ function fill(res) {
   $("#set-title").value = SAVED.title;
   $("#set-tagline").value = SAVED.tagline;
   $("#set-logo").value = SAVED.logo.custom;
+  $("#set-wordmark").value = SAVED.logo.wordmark;
+  if (LIMITS.wordmark) $("#set-wordmark").maxLength = LIMITS.wordmark;
   $("#set-logo").maxLength = LIMITS.chars;
   $("#logo-auto").checked = SAVED.logo.mode !== "custom";
   $("#logo-custom").checked = SAVED.logo.mode === "custom";
@@ -102,7 +109,7 @@ function fill(res) {
 function preview() {
   const sel = $("#set-theme");
   const fx = JSON.parse(sel.dataset.fx || "{}")[sel.value];
-  window.vpsfxTheme?.apply(sel.value, fx);
+  window.bspTheme?.apply(sel.value, fx);
 }
 
 async function load() {
@@ -123,6 +130,7 @@ $("#logo-custom").addEventListener("change", () => {
   previewArt();
 });
 $("#set-title").addEventListener("input", previewArt);
+$("#set-wordmark").addEventListener("input", previewArt);
 $("#set-logo").addEventListener("input", () => {
   syncLogoField();
   previewArt();
@@ -172,7 +180,7 @@ $("#logo-save").addEventListener("click", async () => {
   hint.textContent = "saving…";
   const res = await api("/api/admin/logo", {
     method: "PUT",
-    body: JSON.stringify({ mode: mode(), custom: $("#set-logo").value }),
+    body: JSON.stringify({ mode: mode(), custom: $("#set-logo").value, wordmark: $("#set-wordmark").value }),
   });
   btn.disabled = false;
   if (res.error) {
@@ -187,6 +195,7 @@ $("#logo-save").addEventListener("click", async () => {
 $("#logo-revert").addEventListener("click", () => {
   if (!SAVED) return;
   $("#set-logo").value = SAVED.logo.custom;
+  $("#set-wordmark").value = SAVED.logo.wordmark;
   $("#logo-auto").checked = SAVED.logo.mode !== "custom";
   $("#logo-custom").checked = SAVED.logo.mode === "custom";
   syncLogoField();

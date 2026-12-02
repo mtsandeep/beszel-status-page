@@ -55,9 +55,14 @@ export async function handleAdmin(req: Request, path: string) {
         tagline: inv.meta.tagline,
         theme: inv.meta.theme,
         themes: THEMES.map((id) => ({ id, fx: THEME_FX[id] })),
-        logo: { mode: inv.meta.logo.mode, custom: inv.meta.logo.custom },
+        logo: { mode: inv.meta.logo.mode, custom: inv.meta.logo.custom, wordmark: inv.meta.logo.wordmark },
         logoModes: LOGO_MODES,
-        logoLimits: { chars: logo.MAX_CUSTOM_CHARS, lines: logo.MAX_CUSTOM_LINES, cols: logo.MAX_CUSTOM_COLS },
+        logoLimits: {
+          chars: logo.MAX_CUSTOM_CHARS,
+          lines: logo.MAX_CUSTOM_LINES,
+          cols: logo.MAX_CUSTOM_COLS,
+          wordmark: logo.MAX_WORDMARK_CHARS,
+        },
         public: inv.meta.public,
         publicFields: PUBLIC_FIELDS,
         updated: inv.meta.updated,
@@ -74,6 +79,7 @@ export async function handleAdmin(req: Request, path: string) {
       const rawLogo = (hasLogo ? body.logo : {}) as Record<string, unknown>;
       const logoMode = String(rawLogo.mode ?? inv.meta.logo.mode).trim();
       const logoCustom = String(rawLogo.custom ?? inv.meta.logo.custom).replace(/\r\n?/g, "\n");
+      const wordmark = String(rawLogo.wordmark ?? inv.meta.logo.wordmark).trim();
       if (!title) return json({ error: "title cannot be empty" }, 400);
       if (title.length > 60) return json({ error: "title is limited to 60 characters" }, 400);
       if (tagline.length > 90) return json({ error: "tagline is limited to 90 characters" }, 400);
@@ -94,6 +100,8 @@ export async function handleAdmin(req: Request, path: string) {
           return json({ error: "custom logo is empty — paste some art or switch to auto" }, 400);
         if (logoCustom.length > logo.MAX_CUSTOM_CHARS)
           return json({ error: `custom logo is limited to ${logo.MAX_CUSTOM_CHARS} characters` }, 400);
+        if (wordmark.length > logo.MAX_WORDMARK_CHARS)
+          return json({ error: `wordmark is limited to ${logo.MAX_WORDMARK_CHARS} characters` }, 400);
       }
       // meta only: nodes are never touched by a settings save
       const saved = await store.save({
@@ -103,7 +111,7 @@ export async function handleAdmin(req: Request, path: string) {
           title,
           tagline,
           theme,
-          logo: hasLogo ? { mode: logoMode as "auto" | "custom", custom: logoCustom } : inv.meta.logo,
+          logo: hasLogo ? { mode: logoMode as "auto" | "custom", custom: logoCustom, wordmark } : inv.meta.logo,
           public: nextPublic,
         },
       });
@@ -126,8 +134,9 @@ export async function handleAdmin(req: Request, path: string) {
     const mode = String(body.mode ?? "auto").trim();
     const custom = String(body.custom ?? "").replace(/\r\n?/g, "\n");
     const title = String(body.title ?? inv.meta.title);
+    const wordmark = String(body.wordmark ?? inv.meta.logo.wordmark).trim();
     if (!isLogoMode(mode)) return json({ error: `unknown logo mode “${mode}”` }, 400);
-    const lines = logo.art({ title, logo: { mode: mode as "auto" | "custom", custom } });
+    const lines = logo.art({ title, logo: { mode: mode as "auto" | "custom", custom, wordmark } });
     return json({ mode, lines, width: Math.max(0, ...lines.map((l) => l.length)) });
   }
 
@@ -136,12 +145,15 @@ export async function handleAdmin(req: Request, path: string) {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const mode = String(body.mode ?? "").trim();
     const custom = String(body.custom ?? "").replace(/\r\n?/g, "\n");
+    const wordmark = String(body.wordmark ?? inv.meta.logo.wordmark).trim();
     if (!isLogoMode(mode)) return json({ error: `unknown logo mode “${mode}”` }, 400);
+    if (wordmark.length > logo.MAX_WORDMARK_CHARS)
+      return json({ error: `wordmark is limited to ${logo.MAX_WORDMARK_CHARS} characters` }, 400);
     if (mode === "custom" && !custom.trim())
       return json({ error: "custom logo is empty — paste some art or switch to auto" }, 400);
     if (custom.length > logo.MAX_CUSTOM_CHARS)
       return json({ error: `custom logo is limited to ${logo.MAX_CUSTOM_CHARS} characters` }, 400);
-    const saved = await store.save({ ...inv, meta: { ...inv.meta, logo: { mode, custom } } });
+    const saved = await store.save({ ...inv, meta: { ...inv.meta, logo: { mode, custom, wordmark } } });
     return json({ ok: true, logo: saved.meta.logo, lines: logo.art(saved.meta).length });
   }
 

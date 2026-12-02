@@ -19,7 +19,7 @@ export const EXAMPLE_FILE = join(ROOT_DIR, "data", "inventory.example.json");
 export const ADMIN_PASSWORD = env("ADMIN_PASSWORD", "changeme");
 /** signs the session cookie; rotating it logs every operator out */
 export const SESSION_SECRET = env("SESSION_SECRET", "dev-secret-change-me");
-export const SESSION_COOKIE = "vpsfx_session";
+export const SESSION_COOKIE = "bsp_session";
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 /** brute-force guard on /api/login */
@@ -86,7 +86,7 @@ export const PUBLIC_ALL: PublicMap = { pricing: true, renewals: true, plans: tru
 export const PUBLIC_SAFE: PublicMap = { pricing: false, renewals: false, plans: true, benchmarks: true };
 export const isPublicField = (v: unknown): v is PublicField => PUBLIC_IDS.includes(v as PublicField);
 
-export const DEFAULT_THEME: ThemeId = "matrix";
+export const DEFAULT_THEME: ThemeId = "plain-dark";
 export const isTheme = (v: unknown): v is ThemeId => THEMES.includes(v as ThemeId);
 
 const DEFAULTS = new Set(["changeme", "dev-secret-change-me"]);

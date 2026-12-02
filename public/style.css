@@ -979,8 +979,11 @@ body {
   color: var(--dimmer);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
 }
+.foot-credit .credit-author { color: var(--dim); }
+.foot-credit .credit-sep { color: var(--line-hot); }
 .foot-credit a { color: var(--dim); text-decoration: none; border-bottom: 1px dotted var(--line-hot); transition: color 0.15s; }
 .foot-credit a:hover { color: var(--green); }
 .foot-credit .ico { width: 9px; height: 9px; vertical-align: 0; }
@@ -1026,7 +1029,7 @@ body {
 .meter.has-tip:hover .meter-k { color: var(--ink); }
 .meter.has-tip:hover .meter-track { box-shadow: inset 0 0 0 1px var(--line-hot); }
 
-.tippy-box[data-theme~="vpsfx"] {
+.tippy-box[data-theme~="bsp"] {
   background: var(--tip-bg);
   color: var(--tip-ink, var(--ink));
   border: var(--line-w) solid var(--line-hot);
@@ -1037,24 +1040,24 @@ body {
   letter-spacing: 0.02em;
   box-shadow: 0 0 26px -8px rgba(var(--accent-rgb), 0.65);
 }
-.tippy-box[data-theme~="vpsfx"] .tippy-content { padding: 7px 10px; }
-.tippy-box[data-theme~="vpsfx"] .tippy-arrow { color: var(--line-hot); }
+.tippy-box[data-theme~="bsp"] .tippy-content { padding: 7px 10px; }
+.tippy-box[data-theme~="bsp"] .tippy-arrow { color: var(--line-hot); }
 
 /* the arrow anchors to the padding box, so on a framed theme it stops a
    border-width short and the border shows through — push it out by that much */
-.tippy-box[data-theme~="vpsfx"][data-placement^="top"] > .tippy-arrow {
+.tippy-box[data-theme~="bsp"][data-placement^="top"] > .tippy-arrow {
   margin-bottom: calc(var(--tip-nudge, var(--line-w)) * -1);
 }
-.tippy-box[data-theme~="vpsfx"][data-placement^="bottom"] > .tippy-arrow {
+.tippy-box[data-theme~="bsp"][data-placement^="bottom"] > .tippy-arrow {
   margin-top: calc(var(--tip-nudge, var(--line-w)) * -1);
 }
-.tippy-box[data-theme~="vpsfx"][data-placement^="left"] > .tippy-arrow {
+.tippy-box[data-theme~="bsp"][data-placement^="left"] > .tippy-arrow {
   margin-right: calc(var(--tip-nudge, var(--line-w)) * -1);
 }
-.tippy-box[data-theme~="vpsfx"][data-placement^="right"] > .tippy-arrow {
+.tippy-box[data-theme~="bsp"][data-placement^="right"] > .tippy-arrow {
   margin-left: calc(var(--tip-nudge, var(--line-w)) * -1);
 }
-.tippy-box[data-theme~="vpsfx"] .tip-dim { color: var(--dim); font-size: 10px; margin-top: 3px; }
+.tippy-box[data-theme~="bsp"] .tip-dim { color: var(--dim); font-size: 10px; margin-top: 3px; }
 
 /* --------------------------------------------------------------- responsive */
 

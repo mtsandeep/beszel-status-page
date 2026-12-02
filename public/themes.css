@@ -273,7 +273,7 @@ html[data-theme="paper"] .prompt .dim { color: rgba(239, 233, 218, 0.6); }
 html[data-theme="paper"] .tagline { color: var(--dim); margin-top: 10px; }
 
 /* the view/toggle squares read as ink chips on paper */
-html[data-theme="paper"] .tippy-box[data-theme~="vpsfx"] {
+html[data-theme="paper"] .tippy-box[data-theme~="bsp"] {
   /* no frame, and the offset lives in a drop-shadow so it follows the arrow
      silhouette instead of ending in a straight edge behind it */
   border-width: 0;
@@ -283,8 +283,8 @@ html[data-theme="paper"] .tippy-box[data-theme~="vpsfx"] {
   filter: drop-shadow(0 5px 10px rgba(23, 21, 15, 0.3));
 }
 /* the arrow is painted from `color`, so it has to become the tooltip surface */
-html[data-theme="paper"] .tippy-box[data-theme~="vpsfx"] .tippy-arrow { color: var(--tip-bg); }
-html[data-theme="paper"] .tippy-box[data-theme~="vpsfx"] .tip-dim { color: #6a6353; }
+html[data-theme="paper"] .tippy-box[data-theme~="bsp"] .tippy-arrow { color: var(--tip-bg); }
+html[data-theme="paper"] .tippy-box[data-theme~="bsp"] .tip-dim { color: #6a6353; }
 html[data-theme="paper"] .vt.active { color: var(--bg); background: var(--ink); border-color: var(--ink); box-shadow: none; }
 html[data-theme="paper"] .meter-fill { box-shadow: none; }
 

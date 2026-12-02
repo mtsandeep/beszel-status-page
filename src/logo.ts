@@ -8,6 +8,8 @@ import { banner } from "./ascii.ts";
 import type { Meta } from "./store.ts";
 
 export const MAX_CUSTOM_CHARS = 4000;
+/** the hero banner wraps at 96 columns, so a wordmark longer than this is a wall */
+export const MAX_WORDMARK_CHARS = 24;
 export const MAX_CUSTOM_LINES = 24;
 export const MAX_CUSTOM_COLS = 200;
 
@@ -31,5 +33,6 @@ export function art(meta: Pick<Meta, "title" | "logo">): string[] {
         .map((l) => l.slice(0, MAX_CUSTOM_COLS)),
     );
   }
-  return banner(meta.title || "");
+  // the banner carries the short form; the page title can stay descriptive
+  return banner((meta.logo?.wordmark || "").trim() || meta.title || "");
 }

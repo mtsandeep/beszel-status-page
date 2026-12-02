@@ -43,9 +43,11 @@ export type Node = {
 };
 
 export type Logo = {
-  /** "auto" draws the title as block letters, "custom" is pasted art/text */
+  /** "auto" draws the wordmark as block letters, "custom" is pasted art/text */
   mode: "auto" | "custom";
   custom: string;
+  /** short text for the hero banner; the page title stays the long form */
+  wordmark: string;
 };
 
 export type Meta = {
@@ -68,10 +70,10 @@ const EXAMPLE = EXAMPLE_FILE;
 
 const blank = (): Inventory => ({
   meta: {
-    title: "vpsfx",
+    title: "beszel status page",
     tagline: "infrastructure field notes",
-    theme: "matrix",
-    logo: { mode: "auto", custom: "" },
+    theme: "plain-dark",
+    logo: { mode: "auto", custom: "", wordmark: "" },
     public: { ...PUBLIC_ALL },
     updated: null,
   },
@@ -86,6 +88,7 @@ const parse = (data: any): Inventory => ({
     logo: {
       mode: data?.meta?.logo?.mode === "custom" ? "custom" : "auto",
       custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
+      wordmark: typeof data?.meta?.logo?.wordmark === "string" ? data.meta.logo.wordmark.trim() : "",
     },
     // absent in files written before the setting existed: publish everything,
     // which is what those installs did yesterday

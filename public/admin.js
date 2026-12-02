@@ -1,4 +1,4 @@
-/* vpsfx admin console */
+/* beszel-status-page — operator console */
 
 import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
 

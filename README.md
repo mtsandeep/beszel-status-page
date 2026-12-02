@@ -1,4 +1,12 @@
-# vpsfx
+# beszel-status-page
+
+> **Not affiliated with Beszel.** This is an independent, community-made front
+> end. It is not official, not endorsed by, and not maintained by the Beszel
+> project or its authors, and it makes no claim of any kind to the name,
+> trademark, logo or copyright of Beszel. All credit for Beszel itself — the
+> hub, the agents, the API and the documentation — belongs to its authors:
+> <https://github.com/henrygd/beszel>. "Beszel" is used here only to say what
+> this project talks to.
 
 A public inventory page plus a private operator console for a small fleet of VPS
 boxes. Live numbers come from [Beszel](https://beszel.dev); the facts Beszel
@@ -45,7 +53,7 @@ cp .env.example .env       # BESZEL_*, ADMIN_PASSWORD, SESSION_SECRET
 docker compose up -d       # http://localhost:4317
 ```
 
-The inventory, notes and YABS reports live in the `vpsfx-data` volume at `/data`,
+The inventory, notes and YABS reports live in the `bsp-data` volume at `/data`,
 so `docker compose pull && docker compose up -d` upgrades the image without
 touching them. To keep the JSON somewhere you can edit directly, swap the volume
 line in `compose.yaml` for `- ./data:/data`.
@@ -53,7 +61,7 @@ line in `compose.yaml` for `- ./data:/data`.
 Two things worth knowing:
 
 - **`PORT` only changes where the app listens inside the container**, and it is
-  pinned to 4317 so the published port keeps working. Use `VPSFX_PORT=8080` to
+  pinned to 4317 so the published port keeps working. Use `HOST_PORT=8080` to
   move the host side.
 - **`DATA_DIR` is what points the app at the volume** (default `/data` in the
   image, `./data` on bare metal). The sample rows a fresh install seeds from ship
@@ -110,7 +118,7 @@ scripts/               smoke test, one-off helpers
 |---|---|---|
 | `/` | public | fleet cards, specs, cost, renewal, benchmarks |
 | `/admin` | operator | login gate, fleet forms, notes, renewals, YABS runs |
-| `/admin/settings` | operator | title, tagline, theme |
+| `/admin/settings` | operator | title, tagline, theme, hero wordmark |
 
 Nodes enter the inventory through **sync from beszel**: every monitored system
 gets a row, and hardware without an agent can be added by hand in
@@ -145,12 +153,24 @@ have a working dashboard before touching anything.
 
 ## Settings
 
-Three fields, stored in the inventory's `meta` block (`data/inventory.json`), so
+Title, tagline, theme and the hero wordmark, stored in the inventory's `meta` block (`data/inventory.json`), so
 they are git-diffable and survive a restart without a database:
 
 ```json
-{ "meta": { "title": "vpsfx", "tagline": "infrastructure field notes", "theme": "matrix" } }
+{
+  "meta": {
+    "title": "beszel status page",
+    "tagline": "infrastructure field notes",
+    "theme": "plain-dark",
+    "logo": { "mode": "auto", "custom": "", "wordmark": "beszel sp" }
+  }
+}
 ```
+
+`logo.wordmark` is the short form the hero banner draws in block letters; leave
+it blank and the banner falls back to `title`. The title itself stays the long
+form — it is what the `<title>`, the meta description and the shell prompt use,
+and a 17-character name does not fit in a 96-column banner.
 
 `PUT /api/admin/settings` validates (title 1–60 chars, tagline ≤ 90, theme must
 be one of the known ids) and writes `meta` only — a settings save can never touch

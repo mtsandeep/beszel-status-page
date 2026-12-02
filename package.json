@@ -1,5 +1,5 @@
 {
-  "name": "vpsfx",
+  "name": "beszel-status-page",
   "version": "0.1.0",
   "description": "Public inventory page and private operator console for a small VPS fleet, fed by Beszel.",
   "type": "module",
