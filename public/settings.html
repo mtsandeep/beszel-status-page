@@ -61,9 +61,28 @@
             </div>
           </div>
           <div class="settings-actions">
-            <button class="btn primary" id="settings-save">save</button>
+            <button class="btn primary" id="settings-save">save site</button>
             <button class="btn" id="settings-revert">revert</button>
             <span class="settings-hint" id="settings-hint"></span>
+          </div>
+        </div>
+
+        <div class="panel" data-title="logo">
+          <div class="modebar" role="radiogroup" aria-label="logo source">
+            <label class="radio"><input type="radio" name="logo-mode" id="logo-auto" value="auto" checked /><span>draw from title</span></label>
+            <label class="radio"><input type="radio" name="logo-mode" id="logo-custom" value="custom" /><span>custom ascii</span></label>
+            <span class="small dim" id="logo-hint"></span>
+          </div>
+          <div class="field wide" id="logo-custom-field" hidden>
+            <label for="set-logo">custom art</label>
+            <textarea id="set-logo" rows="7" spellcheck="false" autocomplete="off" placeholder="paste anything — figlet output, ascii art, plain text"></textarea>
+            <span class="small dim" id="logo-count"></span>
+          </div>
+          <pre class="logo-preview" id="logo-preview" aria-label="logo preview"></pre>
+          <div class="settings-actions">
+            <button class="btn primary" id="logo-save">save logo</button>
+            <button class="btn" id="logo-revert">revert</button>
+            <span class="settings-hint" id="logo-saved"></span>
           </div>
         </div>
       </section>

@@ -33,10 +33,17 @@ export type Node = {
   hidden?: boolean;
 };
 
+export type Logo = {
+  /** "auto" draws the title as block letters, "custom" is pasted art/text */
+  mode: "auto" | "custom";
+  custom: string;
+};
+
 export type Meta = {
   title: string;
   tagline: string;
   theme: string;
+  logo: Logo;
   updated: string | null;
 };
 
@@ -49,7 +56,13 @@ const FILE = join(DATA_DIR, "inventory.json");
 const EXAMPLE = join(DATA_DIR, "inventory.example.json");
 
 const blank = (): Inventory => ({
-  meta: { title: "vpsfx", tagline: "infrastructure field notes", theme: "matrix", updated: null },
+  meta: {
+    title: "vpsfx",
+    tagline: "infrastructure field notes",
+    theme: "matrix",
+    logo: { mode: "auto", custom: "" },
+    updated: null,
+  },
   nodes: [],
 });
 
@@ -58,6 +71,10 @@ const parse = (data: any): Inventory => ({
     ...blank().meta,
     ...(data?.meta || {}),
     theme: isTheme(data?.meta?.theme) ? data.meta.theme : DEFAULT_THEME,
+    logo: {
+      mode: data?.meta?.logo?.mode === "custom" ? "custom" : "auto",
+      custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
+    },
   },
   nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
 });

@@ -7,7 +7,8 @@ import * as store from "../store.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json } from "../http.ts";
-import { DEFAULT_THEME, THEMES, THEME_FX, isTheme } from "../config.ts";
+import { DEFAULT_THEME, THEMES, THEME_FX, LOGO_MODES, isTheme, isLogoMode } from "../config.ts";
+import * as logo from "../logo.ts";
 import { fmtMem } from "../format.ts";
 import { mockInventory } from "../mock.ts";
 
@@ -48,6 +49,9 @@ export async function handleAdmin(req: Request, path: string) {
         tagline: inv.meta.tagline,
         theme: inv.meta.theme,
         themes: THEMES.map((id) => ({ id, fx: THEME_FX[id] })),
+        logo: { mode: inv.meta.logo.mode, custom: inv.meta.logo.custom },
+        logoModes: LOGO_MODES,
+        logoLimits: { chars: logo.MAX_CUSTOM_CHARS, lines: logo.MAX_CUSTOM_LINES, cols: logo.MAX_CUSTOM_COLS },
         updated: inv.meta.updated,
       });
     }
@@ -56,15 +60,71 @@ export async function handleAdmin(req: Request, path: string) {
       const title = String(body.title ?? "").trim();
       const tagline = String(body.tagline ?? "").trim();
       const theme = String(body.theme ?? "").trim();
+      // a site save must not silently rewrite the logo: only touch it when the
+      // caller actually sends one (the logo panel saves through /api/admin/logo)
+      const hasLogo = !!body.logo && typeof body.logo === "object";
+      const rawLogo = (hasLogo ? body.logo : {}) as Record<string, unknown>;
+      const logoMode = String(rawLogo.mode ?? inv.meta.logo.mode).trim();
+      const logoCustom = String(rawLogo.custom ?? inv.meta.logo.custom).replace(/\r\n?/g, "\n");
       if (!title) return json({ error: "title cannot be empty" }, 400);
       if (title.length > 60) return json({ error: "title is limited to 60 characters" }, 400);
       if (tagline.length > 90) return json({ error: "tagline is limited to 90 characters" }, 400);
       if (!isTheme(theme)) return json({ error: `unknown theme “${theme}”` }, 400);
+      if (hasLogo) {
+        if (!isLogoMode(logoMode)) return json({ error: `unknown logo mode “${logoMode}”` }, 400);
+        if (logoMode === "custom" && !logoCustom.trim())
+          return json({ error: "custom logo is empty — paste some art or switch to auto" }, 400);
+        if (logoCustom.length > logo.MAX_CUSTOM_CHARS)
+          return json({ error: `custom logo is limited to ${logo.MAX_CUSTOM_CHARS} characters` }, 400);
+      }
       // meta only: nodes are never touched by a settings save
-      const saved = await store.save({ ...inv, meta: { ...inv.meta, title, tagline, theme } });
-      return json({ ok: true, title: saved.meta.title, tagline: saved.meta.tagline, theme: saved.meta.theme });
+      const saved = await store.save({
+        ...inv,
+        meta: {
+          ...inv.meta,
+          title,
+          tagline,
+          theme,
+          logo: hasLogo ? { mode: logoMode as "auto" | "custom", custom: logoCustom } : inv.meta.logo,
+        },
+      });
+      return json({
+        ok: true,
+        title: saved.meta.title,
+        tagline: saved.meta.tagline,
+        theme: saved.meta.theme,
+        logo: saved.meta.logo,
+        lines: logo.art(saved.meta).length,
+      });
     }
     return json({ error: "method not allowed" }, 405);
+  }
+
+  // live preview for the settings form: the block-letter font lives server-side,
+  // so the client asks rather than shipping a second copy of it
+  if (path === "/api/admin/logo" && req.method === "POST") {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const mode = String(body.mode ?? "auto").trim();
+    const custom = String(body.custom ?? "").replace(/\r\n?/g, "\n");
+    const title = String(body.title ?? inv.meta.title);
+    if (!isLogoMode(mode)) return json({ error: `unknown logo mode “${mode}”` }, 400);
+    const lines = logo.art({ title, logo: { mode: mode as "auto" | "custom", custom } });
+    return json({ mode, lines, width: Math.max(0, ...lines.map((l) => l.length)) });
+  }
+
+  // save the logo by itself, so the art panel has its own button instead of
+  // sharing the site form's save
+  if (path === "/api/admin/logo" && req.method === "PUT") {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const mode = String(body.mode ?? "").trim();
+    const custom = String(body.custom ?? "").replace(/\r\n?/g, "\n");
+    if (!isLogoMode(mode)) return json({ error: `unknown logo mode “${mode}”` }, 400);
+    if (mode === "custom" && !custom.trim())
+      return json({ error: "custom logo is empty — paste some art or switch to auto" }, 400);
+    if (custom.length > logo.MAX_CUSTOM_CHARS)
+      return json({ error: `custom logo is limited to ${logo.MAX_CUSTOM_CHARS} characters` }, 400);
+    const saved = await store.save({ ...inv, meta: { ...inv.meta, logo: { mode, custom } } });
+    return json({ ok: true, logo: saved.meta.logo, lines: logo.art(saved.meta).length });
   }
 
   if (path === "/api/admin/probe") return json(await beszel.probe());

@@ -226,7 +226,7 @@ html[data-theme="paper"] .card:hover { transform: translate(-1px, -1px); }
 /* masthead: the ASCII art is a screen thing, paper gets type */
 html[data-theme="paper"] .hero .logo { display: none; }
 html[data-theme="paper"] .hero::before {
-  content: "vpsfx";
+  content: attr(data-wordmark);
   display: block;
   font-size: clamp(38px, 7vw, 62px);
   line-height: 0.9;

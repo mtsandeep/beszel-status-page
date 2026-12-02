@@ -962,6 +962,58 @@ body {
 
 .rowbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* logo source switch — two states, one visible field */
+.modebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: var(--dim);
+  cursor: pointer;
+}
+.radio input {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  border: var(--line-w) solid var(--line-hot);
+  border-radius: calc(var(--radius) / 2);
+  background: transparent;
+  cursor: pointer;
+}
+.radio input:checked {
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 6px var(--green);
+}
+.radio:hover { color: var(--ink); }
+
+/* the preview is the real art, drawn by the server with the same renderer */
+.logo-preview {
+  margin: 0;
+  padding: 14px;
+  font-size: 11px;
+  line-height: 1.05;
+  color: var(--green);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 4;
+}
+.logo-preview:empty { display: none; }
+html[data-theme="paper"] .logo-preview { color: var(--ink); }
+
 /* console navigation: one fixed slot, one order, on every console page.
    The border is always there (transparent when idle) so marking the current
    page does not nudge the neighbouring links sideways. */

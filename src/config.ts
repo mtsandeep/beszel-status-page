@@ -41,6 +41,12 @@ export const THEME_FX: Record<ThemeId, "rain" | "snow" | "none"> = {
   christmas: "snow",
 };
 export const THEMES = Object.keys(THEME_FX) as ThemeId[];
+/** how the hero art is produced: drawn from the title, or whatever was pasted */
+export type LogoMode = "auto" | "custom";
+export const LOGO_MODES: LogoMode[] = ["auto", "custom"];
+export const DEFAULT_LOGO_MODE: LogoMode = "auto";
+export const isLogoMode = (v: unknown): v is LogoMode => LOGO_MODES.includes(v as LogoMode);
+
 export const DEFAULT_THEME: ThemeId = "matrix";
 export const isTheme = (v: unknown): v is ThemeId => THEMES.includes(v as ThemeId);
 

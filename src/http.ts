@@ -2,6 +2,7 @@
 import { extname, join } from "node:path";
 import { DEFAULT_THEME, PUBLIC_DIR, THEME_FX, isTheme } from "./config.ts";
 import * as store from "./store.ts";
+import * as logo from "./logo.ts";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -52,6 +53,25 @@ async function serveShell(name: string, withTitle = false) {
   );
 
   if (withTitle) {
+    const name = (inv.meta.title || "").trim();
+
+    // the art is the title, drawn — or whatever the operator pasted in settings
+    const art = logo.art(inv.meta).join("\n");
+    html = html.replace(
+      /<pre class="logo"[^>]*>[\s\S]*?<\/pre>/,
+      `<pre class="logo" aria-label="${escapeHtml(name)}">${art ? `\n${escapeHtml(art)}` : ""}</pre>`,
+    );
+    // `root@<title>:~$`
+    html = html.replace(
+      /<span class="user">root@[^<]*<\/span>/,
+      `<span class="user">root@${escapeHtml(name)}</span>`,
+    );
+    // the paper theme replaces the art with a typographic masthead; it reads it here
+    html = html.replace(
+      '<header class="hero">',
+      `<header class="hero" data-wordmark="${escapeHtml(name)}">`,
+    );
+
     const title = [inv.meta.title, inv.meta.tagline].map((v) => (v || "").trim()).filter(Boolean);
     if (title.length) {
       const text = title.map(escapeHtml).join(" — ");
