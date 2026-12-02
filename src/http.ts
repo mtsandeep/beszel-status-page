@@ -10,6 +10,7 @@ const MIME: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
+  ".png": "image/png",
   ".woff2": "font/woff2",
   ".json": "application/json",
 };
@@ -89,6 +90,9 @@ export async function servePage(path: string) {
   if (path === "/admin/settings" || path === "/admin/settings/") return serveShell("settings.html");
   const asset = path.match(/^\/(style|themes|app|admin|ytabs|theme|console|settings|onboard)\.(css|js)$/);
   if (asset) return serveAsset(path.slice(1));
+  // icons are their own allow-list: browsers ask for these by name, not by extension
+  if (/^\/(favicon\.svg|favicon\.ico|favicon-\d+\.png|apple-touch-icon\.png)$/.test(path))
+    return serveAsset(path.slice(1));
   if (path.startsWith("/vendor/")) return serveAsset(path.slice(1));
   return text("not found", 404);
 }

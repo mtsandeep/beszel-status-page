@@ -394,9 +394,55 @@ function yabsItem(run) {
   </div>`;
 }
 
+/**
+ * What the operator typed but has not saved, kept across a re-render.
+ * Adding a note, pasting a benchmark, syncing or saving reloads the inventory
+ * and rebuilds every card from the server, which would otherwise eat an edit
+ * made in another field — or a note that was typed but not added yet.
+ */
+function keepDirty() {
+  const keep = [];
+  document.querySelectorAll(".nodeform").forEach((form) => {
+    const fields = [];
+    if (form.classList.contains("dirty")) {
+      form.querySelectorAll("[data-key]").forEach((el) =>
+        fields.push([
+          el.type === "checkbox" ? "c" : "v",
+          el.dataset.key,
+          el.type === "checkbox" ? el.checked : el.value,
+        ]),
+      );
+      form.querySelectorAll("[data-ov]").forEach((el) => fields.push(["o", el.dataset.ov, el.value]));
+    }
+    // a half-written note is unsaved work whatever the form's dirty flag says
+    const draft = form.querySelector(".note-new-text")?.value || "";
+    if (fields.length || draft.trim()) keep.push([form.dataset.slug, fields, draft]);
+  });
+  return keep;
+}
+
+function restoreDirty(keep) {
+  keep.forEach(([slug, fields, draft]) => {
+    const form = document.querySelector(`.nodeform[data-slug="${CSS.escape(slug)}"]`);
+    if (!form) return;
+    fields.forEach(([kind, key, val]) => {
+      const el = form.querySelector(`[data-${kind === "o" ? "ov" : "key"}="${CSS.escape(key)}"]`);
+      if (!el) return;
+      if (kind === "c") el.checked = Boolean(val);
+      else el.value = val;
+    });
+    if (draft) {
+      const box = form.querySelector(".note-new-text");
+      if (box) box.value = draft;
+    }
+    if (fields.length) form.classList.add("dirty");
+  });
+}
+
 function renderNodes() {
   const wrap = $("#nodes");
   const nodes = STATE.inventory.nodes || [];
+  const typed = keepDirty();
   if (!nodes.length) {
     wrap.innerHTML = `<p class="small dim">no nodes yet — hit “sync from beszel” to pull the systems you already monitor.</p>`;
     return;
@@ -538,6 +584,9 @@ function renderNodes() {
       const box = form.querySelector(".note-new-text");
       const text = box.value.trim();
       if (!text) return box.focus();
+      // clear before the request: the reload that follows keeps unsaved drafts,
+      // and this one has just been saved
+      box.value = "";
       putNotes([...notesOf(), { text }]);
     });
 
@@ -652,6 +701,8 @@ function renderNodes() {
     });
   });
 
+  // a reload must not clear what was typed but not saved
+  restoreDirty(typed);
   applyNodeFilter();
 }
 

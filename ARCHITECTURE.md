@@ -65,11 +65,11 @@ data/inventory.corrupt-*.json ignored — kept if a write ever produced bad JSON
 
 | State | What happens |
 |---|---|
-| file missing | written from `inventory.example.json` |
-| unparseable | the bytes are kept as `inventory.corrupt-<stamp>.json` and the seed is rewritten |
+| file missing | `meta` is written from `inventory.example.json`, `nodes` starts empty — a fresh install publishes nothing until it syncs |
+| unparseable | the bytes are kept as `inventory.corrupt-<stamp>.json` and the app refuses to start rather than overwrite them; an empty file is reseeded |
 | present | parsed; unknown node fields are dropped, missing ones defaulted |
 
-`yabs.ensure()` does the same for `data/yabs.json` (`{ "runs": {} }`). Both run at boot, so `bun server.ts` on a fresh clone logs `inventory: 3 node(s)` and the dashboard works before you edit anything. In Docker the inventory lives in the `bsp-data` volume at `/data`; `DATA_DIR` points the app at it.
+`yabs.ensure()` does the same for `data/yabs.json` (`{ "runs": {} }`). Both run at boot, so `bun server.ts` on a fresh clone logs `inventory: 0 node(s)` and the dashboard is ready before you edit anything. In Docker the inventory lives in the `bsp-data` volume at `/data`; `DATA_DIR` points the app at it.
 
 ## Settings
 

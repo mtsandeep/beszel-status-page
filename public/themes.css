@@ -357,8 +357,8 @@ html[data-theme="christmas"] .hero {
   border-bottom: 3px solid transparent;
   border-image: repeating-linear-gradient(
       90deg,
-      #ff4d4d 0 14px,
-      #ffd166 14px 28px,
+      #c20505 0 14px,
+      #ffffff 14px 28px,
       #2f7d52 28px 42px
     )
     3;

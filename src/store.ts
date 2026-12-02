@@ -100,11 +100,16 @@ const parse = (data: any): Inventory => ({
   nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
 });
 
-/** Seeded from the tracked example, so a fresh clone starts with a real shape. */
+/**
+ * Seeded from the tracked example, so a fresh install starts with the real
+ * schema and settings — but no nodes. Demo rows in a brand-new deployment
+ * would publish themselves the moment the page goes live; `MOCK=1` is where
+ * a populated demo fleet belongs.
+ */
 async function seed(): Promise<Inventory> {
   try {
     const example = Bun.file(EXAMPLE);
-    if (await example.exists()) return parse(await example.json());
+    if (await example.exists()) return { ...parse(await example.json()), nodes: [] };
   } catch {
     /* a broken example must not stop the app from starting */
   }
