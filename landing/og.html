@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-theme="plain-dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>og card</title>
+    <!-- Source for landing/og.png: the real node card, the real stylesheet.
+         Render at 1200x630 @2x, downscale to 1200x630. -->
+    <link rel="stylesheet" href="../public/style.css" />
+    <link rel="stylesheet" href="../public/themes.css" />
+    <style>
+      /* frame only — everything inside is the app's own CSS */
+      .og, .og-brand, .og-h1, .og-sub, .og-chips, .og-foot { --og-green: #3dff9e; }
+      html, body { width: 1200px; height: 630px; overflow: hidden; }
+      body { padding: 0; }
+
+      .og {
+        height: 630px;
+        display: grid;
+        grid-template-columns: 1fr 452px;
+        align-items: center;
+        gap: 40px;
+        padding: 52px 62px;
+      }
+
+      .og-brand { display: flex; align-items: center; gap: 18px; margin-bottom: 26px; }
+      .og-brand img { width: 100px; height: 100px; }
+      .og-brand span {
+        font-family: var(--mono); font-size: 30px; line-height: 1.18; letter-spacing: 0.12em;
+        text-transform: uppercase; color: var(--og-green);
+      }
+      .og-brand span b { color: var(--ink); font-weight: 600; }
+
+      h1.og-h1 {
+        margin: 0; font-family: var(--mono); font-size: 46px; line-height: 1.14;
+        letter-spacing: -0.01em; font-weight: 600; color: var(--ink);
+      }
+      h1.og-h1 em { font-style: normal; color: var(--og-green); }
+
+      .og-sub { margin: 16px 0 0; font-family: var(--mono); font-size: 20px; line-height: 1.45; color: var(--dim); }
+      .og-sub b { color: var(--ink); font-weight: 500; }
+
+      .og-chips { margin-top: 26px; display: flex; gap: 10px; font-family: var(--mono); }
+      .og-chip {
+        font-size: 14px; letter-spacing: 0.02em; color: var(--ink);
+        border: 1px solid var(--line-hot); padding: 8px 14px; background: var(--panel);
+      }
+      .og-chip i { color: var(--og-green); font-style: normal; margin-right: 7px; }
+
+      .og-foot { margin-top: 28px; font-family: var(--mono); font-size: 15px; color: var(--dim); }
+      .og-foot b { color: var(--og-green); font-weight: 500; }
+
+      /* the card keeps its own layout; zoom scales the whole thing so the
+         type inside stays legible at preview size */
+      .og-right { display: block; }
+      .og-right .card { width: 352px; zoom: 1.28; }
+    </style>
+  </head>
+  <body>
+    <div class="og">
+      <div>
+        <div class="og-brand">
+          <img src="beszel-status-page-logo.png" alt="" />
+          <span><b>beszel</b><br />status page</span>
+        </div>
+
+        <h1 class="og-h1">A <em>public</em> page for<br />your Beszel fleet.</h1>
+
+        <p class="og-sub">Uptime, load and disk from Beszel — plus the <b>price, renewal and purpose</b> it never tracked.</p>
+
+        <div class="og-chips">
+          <span class="og-chip"><i>✓</i>live metrics from Beszel</span>
+          <span class="og-chip"><i>✓</i>cost · renewal · notes</span>
+        </div>
+
+        <p class="og-foot">self-hosted · one Docker command · <b>MIT</b></p>
+      </div>
+
+      <main class="grid stable og-right">
+        <article class="card">
+            <div class="card-top">
+              <span class="card-name" title="web-1">web-1</span>
+      
+      
+              <span class="status up">
+                <span class="dot"></span>up
+              </span>
+            </div>
+
+            <div class="card-sub">
+              <span>OVH</span>
+              <span class="sep">·</span><span>VPS-2 2026</span>
+              <span class="sep">·</span><span>Singapore</span>
+      
+            </div>
+
+            <dl class="specs"><div class="spec has-tip" data-k="cpu"><svg class="spec-ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"></rect><path d="M4.6 1v2M7.4 1v2M4.6 9v2M7.4 9v2M1 4.6h2M1 7.4h2M9 4.6h2M9 7.4h2"></path></svg><dt>cpu</dt><dd><span class="spec-tip" data-tip="AMD EPYC 7002 Series&lt;div class='tip-dim'&gt;arch amd64&lt;/div&gt;">2 vCPU / 4 thr</span></dd></div><div class="spec" data-k="ram"><svg class="spec-ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3.4" width="10" height="5.2" rx="1"></rect><path d="M3 8.6v1.6M5 8.6v1.6M7 8.6v1.6M9 8.6v1.6"></path></svg><dt>ram</dt><dd>4 GB</dd></div><div class="spec" data-k="disk"><svg class="spec-ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="6" cy="3.3" rx="4.2" ry="1.7"></ellipse><path d="M1.8 3.3v5.4c0 .94 1.88 1.7 4.2 1.7s4.2-.76 4.2-1.7V3.3"></path><path d="M1.8 6.1c0 .94 1.88 1.7 4.2 1.7s4.2-.76 4.2-1.7"></path></svg><dt>disk</dt><dd>40 GB NVMe</dd></div><div class="spec" data-k="net"><svg class="spec-ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 9.4 9.4 2.2"></path><path d="M4.6 2.2h4.8v4.8"></path></svg><dt>net</dt><dd>1 Gbit unmetered</dd></div><div class="spec" data-k="os"><svg class="spec-ico" viewBox="0 0 256 256" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M231 217a12 12 0 0 1-16-2c-2-1-35-44-35-127a52 52 0 1 0-104 0c0 83-33 126-35 127a12 12 0 0 1-18-14c0-1 29-39 29-113a76 76 0 1 1 152 0c0 74 29 112 29 113a12 12 0 0 1-2 16m-127-97a16 16 0 1 0-16-16 16 16 0 0 0 16 16m64-16a16 16 0 1 0-16 16 16 16 0 0 0 16-16m-73 51 28 12a12 12 0 0 0 10 0l28-12a12 12 0 0 0-10-22l-23 10-23-10a12 12 0 0 0-10 22m33 29a57 57 0 0 0-39 15 12 12 0 0 0 17 18 33 33 0 0 1 44 0 12 12 0 1 0 17-18 57 57 0 0 0-39-15"></path></svg><dt>os</dt><dd>Ubuntu 24.04 LTS</dd></div></dl>
+            <div class="meters">
+              <div class="meter-pair">
+                <div class="meter">
+            <span class="meter-k">cpu</span>
+            <span class="meter-track"><i style="width:65.1%"></i></span>
+            <span class="meter-v">65%</span>
+          </div>
+                <div class="meter has-tip" data-tip="0.12 load&lt;div class='tip-dim'&gt;1m 0.12 · 5m 0.20 · 15m 0.30 · 4 threads&lt;/div&gt;">
+            <span class="meter-k">load</span>
+            <span class="meter-track"><i style="width:3.0%"></i></span>
+            <span class="meter-v">0.12</span>
+          </div>
+              </div>
+              <div class="meter has-tip" data-tip="1 GB used&lt;div class='tip-dim'&gt;4 GB total · ~3 GB free&lt;/div&gt;">
+            <span class="meter-k">mem</span>
+            <span class="meter-track"><i style="width:25.3%"></i></span>
+            <span class="meter-v">25%</span>
+          </div>
+              <div class="meter has-tip" data-tip="102 MB used&lt;div class='tip-dim'&gt;2 GB total · ~1.9 GB free&lt;/div&gt;">
+            <span class="meter-k">swap</span>
+            <span class="meter-track"><i style="width:5.0%"></i></span>
+            <span class="meter-v">5%</span>
+          </div>
+              <div class="meter has-tip" data-tip="&lt;div class='tip-sec'&gt;&lt;span class='tip-name'&gt;root&lt;/span&gt;9.1 GB used&lt;div class='tip-dim'&gt;80 GB total · ~70.9 GB free&lt;/div&gt;&lt;/div&gt;">
+            <span class="meter-k">disk</span>
+            <span class="meter-track"><i style="width:11.4%"></i></span>
+            <span class="meter-v">11%</span>
+          </div>
+            </div>
+
+            <p class="purpose">// app + CI runner</p>
+
+            <div class="card-foot">
+              <span><span class="dim">up</span> 3d · <span class="renew crit">renew T-3d</span></span>
+              <span><span class="price">$6<span class="cyc">/mo</span></span></span>
+              <span class="purpose-inline">// app + CI runner</span>
+            </div>
+
+    
+          </article>
+      </main>
+    </div>
+  </body>
+</html>

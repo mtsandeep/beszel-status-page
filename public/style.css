@@ -396,7 +396,8 @@ body {
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
 .status.up .dot { animation: pulse 2.4s ease-in-out infinite; }
 .status.down { color: var(--down); }
-.status.down .dot { animation: blink 0.9s steps(1) infinite; }
+/* no blink: a down box is red and static — a pulsing dot is noise on a page you leave open */
+.status.down .dot { animation: none; }
 .status.unknown { color: var(--dimmer); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 

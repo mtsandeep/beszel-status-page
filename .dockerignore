@@ -17,6 +17,7 @@ Dockerfile
 compose.yaml
 .dockerignore
 README.md
+ARCHITECTURE.md
 LICENSE
 landing
 scripts/smoke.ts
