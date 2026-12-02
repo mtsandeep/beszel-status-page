@@ -1,0 +1,32 @@
+# docker compose up -d
+#
+# the inventory lives in the vpsfx-data volume, so rebuilding the image or
+# pulling a new one leaves the operator's nodes, notes and benchmarks alone.
+services:
+  vpsfx:
+    build: .
+    image: vpsfx:latest
+    restart: unless-stopped
+    env_file:
+      # optional: without a .env the app starts in mock mode with a placeholder password
+      - path: .env
+        required: false
+    environment:
+      # the app always listens on 4317 inside the container — change the host side only
+      PORT: 4317
+      DATA_DIR: /data
+    ports:
+      - "${VPSFX_PORT:-4317}:4317"
+    volumes:
+      - vpsfx-data:/data
+      # to edit the JSON files directly from the host, swap the line above for:
+      # - ./data:/data
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:4317/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  vpsfx-data:

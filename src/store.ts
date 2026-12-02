@@ -2,7 +2,7 @@
 
 import { copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, PUBLIC_ALL, PUBLIC_IDS, isTheme, type PublicMap } from "./config.ts";
+import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, EXAMPLE_FILE, PUBLIC_ALL, PUBLIC_IDS, isTheme, type PublicMap } from "./config.ts";
 
 /** the four specs Beszel derives for us, and the only fields an override covers */
 export const SPEC_KEYS = ["cpu", "ram", "disk", "os"] as const;
@@ -64,7 +64,7 @@ export type Inventory = {
 };
 
 const FILE = join(DATA_DIR, "inventory.json");
-const EXAMPLE = join(DATA_DIR, "inventory.example.json");
+const EXAMPLE = EXAMPLE_FILE;
 
 const blank = (): Inventory => ({
   meta: {

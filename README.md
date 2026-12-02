@@ -38,6 +38,32 @@ bun server.ts            # live
 bun scripts/smoke.ts     # end-to-end check of every endpoint (server must be running)
 ```
 
+### Docker
+
+```bash
+cp .env.example .env       # BESZEL_*, ADMIN_PASSWORD, SESSION_SECRET
+docker compose up -d       # http://localhost:4317
+```
+
+The inventory, notes and YABS reports live in the `vpsfx-data` volume at `/data`,
+so `docker compose pull && docker compose up -d` upgrades the image without
+touching them. To keep the JSON somewhere you can edit directly, swap the volume
+line in `compose.yaml` for `- ./data:/data`.
+
+Two things worth knowing:
+
+- **`PORT` only changes where the app listens inside the container**, and it is
+  pinned to 4317 so the published port keeps working. Use `VPSFX_PORT=8080` to
+  move the host side.
+- **`DATA_DIR` is what points the app at the volume** (default `/data` in the
+  image, `./data` on bare metal). The sample rows a fresh install seeds from ship
+  with the code, not with the data, so an empty volume still starts with three
+  example nodes instead of a blank page.
+
+`.env` is optional for compose — with no `.env` the container starts in mock mode.
+It is also never copied into the image (`.dockerignore`), so secrets stay on the
+host.
+
 ## Layout
 
 ```

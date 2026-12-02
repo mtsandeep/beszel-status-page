@@ -10,7 +10,10 @@ export const PORT = Number(env("PORT", "4317"));
 
 export const ROOT_DIR = join(import.meta.dir, "..");
 export const PUBLIC_DIR = join(ROOT_DIR, "public");
-export const DATA_DIR = join(ROOT_DIR, "data");
+/** runtime state; override with DATA_DIR to point a container at a volume */
+export const DATA_DIR = env("DATA_DIR") || join(ROOT_DIR, "data");
+/** the shipped sample, kept beside the code: a fresh volume is seeded from it */
+export const EXAMPLE_FILE = join(ROOT_DIR, "data", "inventory.example.json");
 
 /** password for /admin — `changeme` is a placeholder, never a real default */
 export const ADMIN_PASSWORD = env("ADMIN_PASSWORD", "changeme");
