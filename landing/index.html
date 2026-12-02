@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>beszel status page — a public page for your Beszel fleet</title>
+    <meta
+      name="description"
+      content="A public status page and inventory for a Beszel-monitored fleet: live metrics from Beszel, plus the cost, renewal and purpose Beszel never tracked, published on your terms."
+    />
+    <meta name="theme-color" content="#0a0c0d" />
+    <meta property="og:title" content="beszel status page" />
+    <meta property="og:description" content="Beszel's sidekick for your public status page — live metrics plus the facts it never tracked, with a switch for what visitors see." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="shots/public.webp" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="beszel-status-page-logo.png" />
+  </head>
+  <body>
+    <div class="wrap">
+      <nav class="nav">
+        <a class="brand" href="/">
+          <img class="brand-mark" src="beszel-status-page-logo.png" alt="" width="50" height="50" /> beszel status page
+        </a>
+        <div class="nav-links">
+          <a href="https://github.com/mtsandeep/beszel-status-page">github</a>
+          <a class="hide-sm" href="https://beszel.dev">beszel ↗</a>
+          <!-- replace with the URL of a running instance -->
+          <a class="nav-cta" href="https://status.example.com">live demo ↗</a>
+        </div>
+      </nav>
+
+      <header class="hero">
+        <h1>Beszel's <em>sidekick</em> for your public status page.</h1>
+        <p class="lede">
+          Live uptime, load and disk straight from Beszel — plus the cost, renewal and purpose it never tracked.
+          <span class="nb">Publish the fleet</span>, keep the rest private.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/mtsandeep/beszel-status-page">read the code ↗</a>
+          <a class="btn" href="https://status.example.com">see it live ↗</a>
+        </div>
+        <p class="hero-meta">
+          self hosted <span>·</span> no database <span>·</span> single json file <span>·</span> open source
+        </p>
+      </header>
+
+      <section>
+        <h2>What it looks like</h2>
+        <div class="carousel" id="carousel">
+          <div class="car-track" id="car-track">
+          <figure class="slide">
+            <a href="shots/public.webp" target="_blank" rel="noopener"><img src="shots/public.webp" width="1600" height="1089" alt="the public page — summary tiles, a card per node, live from Beszel" loading="lazy" /></a>
+            <figcaption>public page — what visitors see</figcaption>
+          </figure>
+          <figure class="slide">
+            <a href="shots/console.webp" target="_blank" rel="noopener"><img src="shots/console.webp" width="1600" height="940" alt="operator console — every inventory field, prices, private notes, benchmarks" loading="lazy" /></a>
+            <figcaption>admin console — every detail</figcaption>
+          </figure>
+          <figure class="slide">
+            <a href="shots/settings.webp" target="_blank" rel="noopener"><img src="shots/settings.webp" width="1600" height="1111" alt="settings — title, theme, and the four public/private switches" loading="lazy" /></a>
+            <figcaption>settings — what stays private</figcaption>
+          </figure>
+          <figure class="slide">
+            <a href="shots/matrix.webp" target="_blank" rel="noopener"><img src="shots/matrix.webp" width="1600" height="1089" alt="the same fleet in matrix" loading="lazy" /></a>
+            <figcaption>matrix theme</figcaption>
+          </figure>
+          <figure class="slide">
+            <a href="shots/christmas.webp" target="_blank" rel="noopener"><img src="shots/christmas.webp" width="1600" height="1089" alt="the same fleet in christmas" loading="lazy" /></a>
+            <figcaption>christmas theme</figcaption>
+          </figure>
+          </div>
+          <button class="car-btn" id="car-prev" type="button" aria-label="previous screenshot">‹</button><button class="car-btn" id="car-next" type="button" aria-label="next screenshot">›</button>
+        </div>
+        <div class="car-dots" id="car-dots"><button class="car-dot" type="button" data-i="0" aria-label="screenshot 1"></button><button class="car-dot" type="button" data-i="1" aria-label="screenshot 2"></button><button class="car-dot" type="button" data-i="2" aria-label="screenshot 3"></button><button class="car-dot" type="button" data-i="3" aria-label="screenshot 4"></button><button class="car-dot" type="button" data-i="4" aria-label="screenshot 5"></button></div>
+      </section>
+
+      <section>
+        <h2>What it does</h2>
+        <p class="section-sub">
+          It's a small tool. One Bun process reads your Beszel hub and serves two pages: a public one for whoever
+          visits, and a private one for you.
+        </p>
+        <div class="cards">
+          <div class="card">
+            <h3>talks to your Beszel</h3>
+            <p>
+              Three collections over Beszel's API — <code>systems</code>, <code>system_details</code>, the newest
+              <code>system_stats</code> — cached for 45 seconds. That's the whole integration.
+            </p>
+          </div>
+          <div class="card">
+            <h3>the rest is a json file</h3>
+            <p>
+              Price, renewal, provider, plan, notes, YABS links live in <code>data/inventory.json</code>. Edit it by
+              hand or through <code>/admin</code>: both write the same file, so you can diff it.
+            </p>
+          </div>
+          <div class="card">
+            <h3>what it costs, when it renews</h3>
+            <p>
+              Price, renewal date and what each box is for, with the spend total and the next renewal up top. It's the
+              page that answers "do I still need this one?" without opening a spreadsheet.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Run it</h2>
+        <p class="section-sub">
+          On Docker Hub as <code>mtsandeep/beszel-status-page</code>. One line, one volume:
+        </p>
+
+          <div class="codeblock">
+            <div class="pre-wrap oneline-wrap">
+              <button class="copy" type="button" data-copy>copy</button>
+<pre><span class="k">docker</span> run -d --name beszel-status-page -p 4317:4317 -v bsp-data:/data --env-file .env mtsandeep/beszel-status-page:latest</pre>
+            </div>
+          </div>
+
+        <div class="code-grid">
+          <div class="codeblock">
+            <span class="code-label">compose</span>
+            <div class="pre-wrap">
+              <button class="copy" type="button" data-copy>copy</button>
+<pre><span class="k">services:</span>
+  beszel-status-page:
+    image: mtsandeep/beszel-status-page:latest
+    ports: ["4317:4317"]
+    env_file: .env
+    volumes: [bsp-data:/data]
+    restart: unless-stopped
+<span class="k">volumes:</span>
+  bsp-data:</pre>
+            </div>
+          </div>
+          <div class="codeblock">
+            <span class="code-label">.env</span>
+            <div class="pre-wrap">
+              <button class="copy" type="button" data-copy>copy</button>
+<pre>BESZEL_URL=https://beszel.example.com
+BESZEL_IDENTITY=beszel-readonly@example.com
+BESZEL_PASSWORD=your-beszel-readonly-password
+ADMIN_PASSWORD=change-me
+SESSION_SECRET=long-random-string
+PORT=4317</pre>
+            </div>
+          </div>
+        </div>
+
+          <div class="codeblock">
+            <span class="code-label">to run without docker</span>
+            <div class="pre-wrap">
+              <button class="copy" type="button" data-copy>copy</button>
+<pre><span class="c"># no dependencies, no build step</span>
+<span class="k">cp</span> .env.example .env
+<span class="k">bun</span> server.ts   <span class="c"># :4317</span></pre>
+            </div>
+          </div>
+      </section>
+
+      <footer>
+        <div class="foot-row">
+          <div class="foot-links">
+            <a href="https://github.com/mtsandeep/beszel-status-page">source</a>
+            <a href="https://github.com/mtsandeep/beszel-status-page/issues">issues</a>
+            <a href="https://beszel.dev">beszel</a>
+          </div>
+          <span style="color: var(--dimmer)">MIT</span>
+        </div>
+        <p class="foot-note">
+          Not affiliated with Beszel. This is an independent, community-made front end: not official, not endorsed by,
+          and not maintained by the Beszel project or its authors, and it makes no claim to the name, trademark, logo
+          or copyright of Beszel. All credit for Beszel itself belongs to its authors.
+        </p>
+      </footer>
+    </div>
+    <script src="carousel.js"></script>
+    <script src="copy.js"></script>
+  </body>
+</html>

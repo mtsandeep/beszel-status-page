@@ -1,0 +1,67 @@
+# landing
+
+The project's marketing page: one static page, no build step, no framework, no
+dependency on the app. Four files and a screenshot.
+
+```
+index.html                     the page
+style.css                      all of it — tokens, layout, responsive
+beszel-status-page-logo.png    the logo — nav, favicon, social previews (RGBA, background cut out)
+shots/public.webp              the public page
+shots/console.webp             operator console with every field
+shots/settings.webp            settings and the visibility switches
+shots/matrix.webp              the fleet in the matrix theme
+shots/christmas.webp           the fleet in the christmas theme
+```
+
+Open `index.html` in a browser, or serve the folder. That's the whole workflow.
+
+## Before you deploy
+
+Two placeholders need a real URL — search for `status.example.com` in
+`index.html` (the nav button and the hero button). Point them at a running
+instance. Nothing else needs editing.
+
+## Deploy
+
+Any static host works, because there is nothing to render server-side.
+
+**Caddy** (auto-HTTPS, one file):
+
+```caddyfile
+beszel-status-page.11b.in {
+    root * /var/www/beszel-status-page
+    file_server
+}
+```
+
+**nginx**:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name beszel-status-page.11b.in;
+    root /var/www/beszel-status-page;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+    location = /preview.png {
+        expires 7d;          # the only heavy asset
+    }
+}
+```
+
+Then `rsync -av landing/ server:/var/www/beszel-status-page/`.
+
+**Cloudflare Pages / Netlify / GitHub Pages**: point the build at this folder,
+no build command, publish directory `landing`.
+
+## Editing the copy
+
+Three places: the hero (`h1`, `.lede`, `.hero-meta`), the three cards, and the
+run-it snippets. Keep it short — the page is a pitch, not documentation.
+
+Screenshots are real captures: run the app in mock mode (`MOCK=1 bun server.ts`),
+shoot at 1440xN @2x, then resize to 1600px wide and save as WebP q88. Keep them
+free of real hostnames, notes and prices.
