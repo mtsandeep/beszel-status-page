@@ -113,11 +113,17 @@ ok("settings restored", `${r.status} ${r.j.logo?.mode}`);
 const back = await (await fetch(BASE + "/")).text();
 ok("page draws title again", `${back.includes("██")}`);
 
+// the suite edits nodes, so it makes its own: a clone has different slugs, and
+// hardcoding one would make this fail on every install but the author's
+const TMP = "smoke-node";
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ label: "smoke node" }) });
+ok("temp node created", `${r.status} ${r.j.node?.slug}`);
+
 // yabs round-trip
-r = await call("/api/admin/node/example-node/yabs", { method: "PUT", body: JSON.stringify({ raw: "YABS v2024-06-09\nProcessor : AMD EPYC 7002", at: "2025-09-10T09:30:00.000Z" }) });
+r = await call(`/api/admin/node/${TMP}/yabs`, { method: "PUT", body: JSON.stringify({ raw: "YABS v2024-06-09\nProcessor : AMD EPYC 7002", at: "2025-09-10T09:30:00.000Z" }) });
 ok("yabs add", `${r.status} runs=${r.j.runs?.length}`);
 const runId = r.j.runs?.[0]?.id;
-r = await call("/api/admin/node/example-node/yabs");  ok("yabs list", r.status + " runs=" + r.j.runs?.length);
+r = await call(`/api/admin/node/${TMP}/yabs`);  ok("yabs list", r.status + " runs=" + r.j.runs?.length);
 r = await call("/api/summary");
 // the cpu spec's hover needs the silicon and the architecture on the public node
 const hw = r.j.nodes.find((n: any) => n.cpuModel);
@@ -126,16 +132,15 @@ const node = r.j.nodes.find((n: any) => n.yabsId);
 ok("public yabsId/count", node ? `${node.yabsId} / ${node.yabsCount}` : "missing");
 r = await call(`/api/yabs/${node.yabsId}`);  ok("public yabs fetch", `${r.status} runs=${r.j.runs?.length} ip-masked=${!/(\d+\.\d+\.\d+\.\d+)/.test(r.j.runs?.[0]?.raw||'')}`);
 r = await call("/api/yabs/deadbeef");        ok("public yabs unknown", `${r.status}`);
-r = await call(`/api/admin/node/example-node/yabs/${runId}`, { method: "DELETE" }); ok("yabs delete", `${r.status} runs=${r.j.runs?.length}`);
+r = await call(`/api/admin/node/${TMP}/yabs/${runId}`, { method: "DELETE" }); ok("yabs delete", `${r.status} runs=${r.j.runs?.length}`);
 
 // inventory edit round-trip (notes stamping)
-r = await call("/api/admin/node/example-node", { method: "PUT", body: JSON.stringify({ notes: [{ id: "t1", text: "refactor smoke", at: "2026-12-01" }] }) });
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ notes: [{ id: "t1", text: "refactor smoke", at: "2026-12-01" }] }) });
 ok("node save", `${r.status} notes=${r.j.node?.notes?.length}`);
-r = await call("/api/admin/state");          ok("notes persisted", r.j.inventory.nodes.find((n:any)=>n.slug==="example-node").notes.length);
-r = await call("/api/admin/node/example-node", { method: "PUT", body: JSON.stringify({ notes: [] }) }); ok("notes cleared", r.j.node?.notes?.length);
+r = await call("/api/admin/state");          ok("notes persisted", r.j.inventory.nodes.find((n:any)=>n.slug===TMP).notes.length);
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ notes: [] }) }); ok("notes cleared", r.j.node?.notes?.length);
 
 // spec overrides: the operator's word beats the hub's, and sync must not touch it
-const TMP = "smoke-override";
 r = await call(`/api/admin/node/${TMP}`, {
   method: "PUT",
   body: JSON.stringify({ label: "smoke override test", hidden: true, overrides: { cpu: "9 vCPU smoke", disk: "1 TB smoke" } }),
