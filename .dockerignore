@@ -18,6 +18,7 @@ compose.yaml
 .dockerignore
 README.md
 ARCHITECTURE.md
+DOCKERHUB.md
 LICENSE
 landing
 scripts/smoke.ts

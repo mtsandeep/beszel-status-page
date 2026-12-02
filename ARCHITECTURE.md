@@ -142,8 +142,8 @@ What a theme may override:
 
 | Trigger | What runs |
 |---|---|
+| any push to a branch | smoke test only — nothing is published |
 | pull request | smoke test, then an amd64 build with no push |
-| push to `main` | smoke test, then amd64 + arm64 pushed as `latest` and `sha-<short>` |
-| push a `v*` tag | the same, plus `1.2.3` / `1.2` tags and a GitHub release with generated notes |
+| push a `v*` tag | smoke test, then amd64 + arm64 pushed as `latest`, `1.2.3`, `1.2` and `sha-<short>`, then a GitHub release with generated notes |
 
-Publishing needs a Docker Hub repository named `beszel-status-page` and two repository secrets: `DOCKERHUB_USERNAME`, and `DOCKERHUB_TOKEN` (a Personal access token with Read & Write). Release with `git tag v0.1.0 && git push origin v0.1.0`. The image name is built from `DOCKERHUB_USERNAME`, so a fork publishes under its own account.
+The same workflow pushes the Docker Hub description from `DOCKERHUB.md` on every non-PR run. Publishing needs a Docker Hub repository named `beszel-status-page` and two repository secrets: `DOCKERHUB_USERNAME`, and `DOCKERHUB_TOKEN` (a Personal access token with Read & Write). Release with `git tag v0.1.0 && git push origin v0.1.0`. The image name is built from `DOCKERHUB_USERNAME`, so a fork publishes under its own account.

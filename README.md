@@ -4,6 +4,8 @@ A public status page and a private operator console for a small [Beszel](https:/
 
 Docker image `mtsandeep/beszel-status-page` · project homepage <https://beszel-status-page.e4dx.com> · live demo <https://vpsfx.11b.in>
 
+<img src="landing/og.png" alt="beszel status page — a public page for your Beszel fleet, with a node card showing cpu, mem, disk, price and renewal" width="760">
+
 > **Not affiliated with Beszel.** This is an independent, community-made front end: not official, not endorsed by, and not maintained by the Beszel project or its authors, and it makes no claim of any kind to the name, trademark, logo or copyright of Beszel. All credit for the hub, the agents, the API and the documentation belongs to its authors at <https://github.com/henrygd/beszel>.
 
 ## What it does
