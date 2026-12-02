@@ -18,3 +18,5 @@ compose.yaml
 .dockerignore
 README.md
 LICENSE
+landing
+scripts/smoke.ts

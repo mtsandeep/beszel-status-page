@@ -27,6 +27,21 @@ The public page never receives a Beszel token, a system id, a slug, a hub URL or
 your private notes: `src/view.ts` serialises an allow-list of fields, and only a
 logged-in operator gets the extra `beszelUrl`.
 
+## Before you start
+
+Two things, and that is the whole list:
+
+1. **A Beszel hub you can reach** — `https://beszel.example.com`, an IP, a LAN
+   name, anything. This app only *reads* from it (three collections, cached for
+   45 s) and never writes to it.
+2. **A read-only user on that beszel hub** — the systems you want to publish
+   get assigned to it. Create it in the beszel hub's dashboard, or have the app's settings
+   page create it for you (see [Connecting Beszel](#connecting-beszel)). A viewer
+   cannot change anything, even if its password leaks.
+
+No beszel hub yet? Leave `BESZEL_URL` empty or run with `MOCK=1`: the app starts
+with a synthetic three-box fleet so you can see the layout without one.
+
 ## Run
 
 ```bash
@@ -53,6 +68,23 @@ cp .env.example .env       # BESZEL_*, ADMIN_PASSWORD, SESSION_SECRET
 docker compose up -d       # http://localhost:4317
 ```
 
+Or straight from Docker Hub, no clone and no `.env` — the values go on the command:
+
+```bash
+docker run -d --name beszel-status-page -p 4317:4317 \
+  -v bsp-data:/data \
+  -e BESZEL_URL=https://beszel.example.com \
+  -e BESZEL_IDENTITY=beszel-readonly@example.com \
+  -e BESZEL_PASSWORD='the-readonly-password' \
+  -e ADMIN_PASSWORD='the-password-you-want' \
+  -e SESSION_SECRET='any-long-random-string' \
+  mtsandeep/beszel-status-page:latest
+```
+
+Quote the values, and keep them in `.env` with `--env-file .env` for anything
+long-lived: `-e` values are visible in `docker inspect` and in your shell history.
+Leave the three `BESZEL_` values off entirely and it starts in mock mode.
+
 The inventory, notes and YABS reports live in the `bsp-data` volume at `/data`,
 so `docker compose pull && docker compose up -d` upgrades the image without
 touching them. To keep the JSON somewhere you can edit directly, swap the volume
@@ -72,6 +104,58 @@ Two things worth knowing:
 It is also never copied into the image (`.dockerignore`), so secrets stay on the
 host.
 
+## Connecting Beszel
+
+`BESZEL_IDENTITY` / `BESZEL_PASSWORD` must be a **read-only** hub user — not your
+admin login. Two ways to get one.
+
+### From the settings page
+
+`/admin/settings` → **Configure Beszel hub** → `set up`. Four steps:
+
+| Step | What happens |
+|---|---|
+| superuser | logs in to the hub's PocketBase superuser. Used for this request only, never written anywhere |
+| read-only user | pick a user that already exists, or create one: the address is prefilled from your hub's domain, the password is generated (32 chars) |
+| systems | tick what the identity may see — search, toggle all, and it preselects what an existing user can already see |
+| done | the two `.env` lines to paste |
+
+Worth knowing:
+
+- **It needs a superuser — which is normally just your hub login.** At setup
+  Beszel creates the first account as both an admin *user* and a PocketBase
+  *superuser*: same email, same password, so the login you already use works here.
+  Accounts added later are not superusers even when their role is admin, and only
+  superusers can create users (`403 Only superusers can perform this action`
+  otherwise). The hub UI has no "add user" screen at all, so the panel at `/_/` is
+  the manual route.
+- **`superuser upsert` resets the panel password only** — never the hub login.
+  If you change your hub password, the superuser record keeps the old one until
+  you run that command again.
+- **Nothing is stored.** Superuser credentials travel with each request; only the
+  read-only identity ends up in `.env`, which you paste yourself.
+- **The tick list is the exact set.** Ticked systems are shared, unticked ones are
+  removed from that user — the section both creates and corrects access.
+- **An existing user keeps its password.** Only a newly created one gets the
+  generated password, and the done step tells you which case you are in.
+
+### By hand
+
+Everything lives in the PocketBase panel at `/_/` on your hub — Beszel hides the
+links to it, but the URL works.
+
+1. `/_/` → **users** → create one with role **Read only**. You need a superuser
+   login for this; an admin-role account cannot create users.
+2. `/_/` → **systems** → open a system → the `users` field → **Open picker** →
+   add that user. Repeat per system, or set `SHARE_ALL_SYSTEMS=true` on the hub
+   and restart if it may see everything.
+3. Put its address and password in `.env` as `BESZEL_IDENTITY` and
+   `BESZEL_PASSWORD`.
+
+Either way, restart the app so it picks up `.env` — the public page then refreshes
+from the hub on each 45 s cache cycle. Beszel documents the same flow in
+[its user-accounts guide](https://beszel.dev/guide/user-accounts).
+
 ## Layout
 
 ```
@@ -83,6 +167,7 @@ src/beszel.ts          PocketBase REST client + 45 s snapshot cache (server-side
 src/store.ts           inventory.json persistence, normalisation, date helpers
 src/yabs.ts            benchmark runs: store verbatim, mask addresses, hashed handle
 src/view.ts            the public projection: matchLive(), publicNode(), buildTotals()
+src/provision.ts       hub onboarding: superuser token, create read-only user, share systems
 src/mock.ts            synthetic fleet for mock mode
 src/routes/public.ts   /api/summary, /api/health, /api/yabs/:handle
 src/routes/auth.ts     /api/login, /api/logout
@@ -92,6 +177,7 @@ public/style.css       layout + components — colour is never hard-coded here
 public/themes.css      palettes only: matrix (default), amber, ice
 public/theme.js        applies a theme id + its ambient effect at runtime
 public/console.js      shared console plumbing (login gate, api(), toast)
+public/onboard.js      settings → Configure Beszel hub wizard
 public/settings.html   /admin/settings — title, tagline, theme
 public/settings.js     settings form: preview, save, revert
 data/                  inventory.json + yabs.json (git-ignored; see inventory.example.json)

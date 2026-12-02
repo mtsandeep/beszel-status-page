@@ -1,26 +1,20 @@
-# docker compose up -d
-#
-# the inventory lives in the bsp-data volume, so rebuilding the image or
-# pulling a new one leaves the operator's nodes, notes and benchmarks alone.
 services:
   beszel-status-page:
     build: .
     image: beszel-status-page:latest
     restart: unless-stopped
     env_file:
-      # optional: without a .env the app starts in mock mode with a placeholder password
       - path: .env
         required: false
     environment:
-      # the app always listens on 4317 inside the container — change the host side only
+      # keep 4317 inside the container; change the host side below
       PORT: 4317
       DATA_DIR: /data
     ports:
       - "${HOST_PORT:-4317}:4317"
     volumes:
+      # inventory survives image rebuilds; use ./data:/data to edit the json from the host
       - bsp-data:/data
-      # to edit the JSON files directly from the host, swap the line above for:
-      # - ./data:/data
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:4317/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s

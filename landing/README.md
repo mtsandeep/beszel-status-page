@@ -18,9 +18,16 @@ Open `index.html` in a browser, or serve the folder. That's the whole workflow.
 
 ## Before you deploy
 
-Two placeholders need a real URL — search for `status.example.com` in
-`index.html` (the nav button and the hero button). Point them at a running
-instance. Nothing else needs editing.
+Everything that needs your domain uses the same placeholder, so one replace does it:
+
+```bash
+sed -i 's|https://status.example.com|https://your.domain|g' index.html
+```
+
+That covers `rel="canonical"`, `og:url`, `og:image` / `twitter:image` (they must
+be absolute), the `url` in the JSON-LD block, and the two "live demo" buttons.
+`og:image` points at `shots/public.webp` (1600×1089); swap in a 1200×630 crop if
+you want the ideal link-preview ratio. Nothing else needs editing.
 
 ## Deploy
 
@@ -29,7 +36,7 @@ Any static host works, because there is nothing to render server-side.
 **Caddy** (auto-HTTPS, one file):
 
 ```caddyfile
-beszel-status-page.11b.in {
+status.example.com {
     root * /var/www/beszel-status-page
     file_server
 }
@@ -40,7 +47,7 @@ beszel-status-page.11b.in {
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name beszel-status-page.11b.in;
+    server_name status.example.com;
     root /var/www/beszel-status-page;
 
     location / {

@@ -1,7 +1,8 @@
 /**
  * YABS (Yet-Another-Bench-Script) runs, stored exactly as pasted — no parsing,
  * no re-formatting. The only rewrite is masking the host's IP addresses, since
- * this text is served publicly. Stored under the node slug in data/yabs.json,
+ * this text is served publicly — done here on write, and again on the public
+ * read in routes/public.ts. Stored under the node slug in data/yabs.json,
  * addressed publicly by a hash so the client never learns the slug.
  */
 import { createHash } from "node:crypto";

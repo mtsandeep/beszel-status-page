@@ -1,6 +1,7 @@
 /* beszel-status-page — /admin/settings: title, tagline, theme, logo, visibility */
 
 import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
+import "./onboard.js";
 
 let SAVED = null;
 let LIMITS = { chars: 4000, lines: 24, cols: 200 };

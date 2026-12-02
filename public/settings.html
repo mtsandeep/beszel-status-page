@@ -95,8 +95,102 @@
             <span class="settings-hint" id="logo-saved"></span>
           </div>
         </div>
+      <!-- ---------------------------------------------------- beszel access -->
+        <div class="panel onboard" data-title="hub">
+          <div class="onboard-row">
+            <div class="onboard-text">
+              <p class="onboard-kicker">optional</p>
+              <h2 class="onboard-title">Configure Beszel hub</h2>
+              <p class="onboard-copy">Create a read-only user, or share more systems with an existing one.</p>
+            </div>
+            <button class="btn primary onboard-btn" id="onboard-open">set up</button>
+          </div>
+          <p class="onboard-note">uses your beszel hub superuser login</p>
+        </div>
       </section>
     </main>
+
+    <!-- ---------------------------------------------------- beszel access wizard -->
+    <div class="modal-backdrop" id="onboard-modal" hidden>
+      <div class="modal wiz" role="dialog" aria-modal="true" aria-labelledby="wiz-title">
+        <div class="modal-head wiz-head">
+          <p class="modal-title" id="wiz-title">Configure Beszel hub</p>
+          <button class="modal-x" id="wiz-close" type="button" aria-label="close">×</button>
+        </div>
+
+        <div class="wiz-alert" id="wiz-alert" hidden></div>
+
+        <ol class="wiz-steps" aria-label="setup progress">
+          <li class="on" data-wiz-dot="1"><span>1</span> superuser</li>
+          <li data-wiz-dot="2"><span>2</span> read-only user</li>
+          <li data-wiz-dot="3"><span>3</span> systems</li>
+          <li data-wiz-dot="4"><span>4</span> done</li>
+        </ol>
+
+        <!-- 1 ─ superuser ---------------------------------------------------- -->
+        <section class="wiz-step" data-wiz="1">
+          <label class="wiz-label" for="wiz-identity">email</label>
+          <input id="wiz-identity" type="email" autocomplete="off" spellcheck="false" placeholder="you@example.com" />
+          <label class="wiz-label" for="wiz-password">password</label>
+          <input id="wiz-password" type="password" autocomplete="off" placeholder="••••••••••" />
+          <p class="wiz-aside">usually the account you set the hub up with — never stored</p>
+          <div class="err" id="wiz-err-1"></div>
+          <div class="wiz-nav">
+            <span></span>
+            <button class="btn primary" id="wiz-next-1" type="button">continue</button>
+          </div>
+        </section>
+
+        <!-- 2 ─ read-only user ------------------------------------------------ -->
+        <section class="wiz-step" data-wiz="2" hidden>
+          <label class="wiz-label" for="wiz-user">read-only user</label>
+          <select id="wiz-user"></select>
+          <p class="wiz-aside" id="wiz-user-note" hidden></p>
+
+          <div id="wiz-new-user">
+            <label class="wiz-label" for="wiz-email">email</label>
+            <input id="wiz-email" type="email" autocomplete="off" spellcheck="false" placeholder="beszel-readonly@example.com" />
+            <label class="wiz-label" for="wiz-reader-password">password</label>
+            <div class="wiz-pw">
+              <input id="wiz-reader-password" type="text" autocomplete="off" spellcheck="false" placeholder="32 random characters" />
+              <button class="wiz-link" id="wiz-gen" type="button">generate</button>
+            </div>
+          </div>
+          <div class="err" id="wiz-err-2"></div>
+          <div class="wiz-nav">
+            <button class="btn" id="wiz-back-2" type="button">back</button>
+            <button class="btn primary" id="wiz-next-2" type="button">continue</button>
+          </div>
+        </section>
+
+        <!-- 3 ─ systems -------------------------------------------------------- -->
+        <section class="wiz-step" data-wiz="3" hidden>
+          <div class="wiz-systems-head">
+            <span class="wiz-label">systems</span>
+            <button class="wiz-link" id="wiz-toggle-all" type="button">toggle all</button>
+          </div>
+          <input class="wiz-search" id="wiz-search" type="search" autocomplete="off" placeholder="search systems…" />
+          <div class="wiz-list" id="wiz-list" role="group" aria-label="systems to share"></div>
+          <p class="wiz-count" id="wiz-count"></p>
+          <div class="err" id="wiz-err-3"></div>
+          <div class="wiz-nav">
+            <button class="btn" id="wiz-back-3" type="button">back</button>
+            <button class="btn primary" id="wiz-next-3" type="button">create &amp; share</button>
+          </div>
+        </section>
+
+        <!-- 4 ─ done ----------------------------------------------------------- -->
+        <section class="wiz-step" data-wiz="4" hidden>
+          <p class="wiz-label">.env</p>
+          <pre class="wiz-env" id="wiz-env"></pre>
+          <p class="wiz-aside" id="wiz-reload"></p>
+          <div class="wiz-nav">
+            <button class="wiz-link" id="wiz-copy" type="button">copy</button>
+            <button class="btn primary" id="wiz-finish" type="button">done</button>
+          </div>
+        </section>
+      </div>
+    </div>
 
     <div class="toast" id="toast"></div>
     <script src="/theme.js"></script>

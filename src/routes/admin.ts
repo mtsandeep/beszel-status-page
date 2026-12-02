@@ -1,5 +1,6 @@
 /** Operator console API — every route requires a session cookie. */
 import * as beszel from "../beszel.ts";
+import * as provision from "../provision.ts";
 import * as store from "../store.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
@@ -274,5 +275,40 @@ export async function handleAdmin(req: Request, path: string) {
     return json({ ok: true, meta: inv.meta });
   }
 
+  // ------------------------------------------------------ beszel onboarding
+  // optional: the operator can do all of this by hand in the hub's PocketBase
+  // panel. Superuser credentials arrive with each request and are never stored.
+  if (path.startsWith("/api/admin/beszel/") && req.method === "POST") {
+    const body: any = await req.json().catch(() => ({}));
+    if (!beszel.hubUrl()) return json({ error: "BESZEL_URL is not set — point it at your hub first" }, 400);
+    const creds = { identity: String(body.identity || ""), password: String(body.password || "") };
+
+    try {
+      if (path === "/api/admin/beszel/inspect") {
+        return json({ ok: true, hub: beszel.hubUrl(), ...(await provision.inspect(creds)) });
+      }
+      if (path === "/api/admin/beszel/apply") {
+        const ids = Array.isArray(body.systemIds) ? body.systemIds.map(String) : [];
+        if (!ids.length) return json({ error: "pick at least one system" }, 400);
+        return json(
+          await provision.apply(
+            creds,
+            { userId: body.userId || undefined, email: body.email || undefined, password: body.readerPassword || undefined },
+            ids,
+          ),
+        );
+      }
+    } catch (err) {
+      return json(beszelError(err), 400);
+    }
+    return json({ error: "not found" }, 404);
+  }
+
   return json({ error: "not found" }, 404);
+}
+
+/** BeszelError carries a `hint`; keep both so the modal can show a fix, not just a failure */
+function beszelError(err: unknown) {
+  const e = err as Error & { hint?: string };
+  return { error: e?.message || String(err), hint: e?.hint || "" };
 }

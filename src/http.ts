@@ -87,7 +87,7 @@ export async function servePage(path: string) {
   if (path === "/" || path === "/index.html") return serveShell("index.html", true);
   if (path === "/admin" || path === "/admin/") return serveShell("admin.html");
   if (path === "/admin/settings" || path === "/admin/settings/") return serveShell("settings.html");
-  const asset = path.match(/^\/(style|themes|app|admin|ytabs|theme|console|settings)\.(css|js)$/);
+  const asset = path.match(/^\/(style|themes|app|admin|ytabs|theme|console|settings|onboard)\.(css|js)$/);
   if (asset) return serveAsset(path.slice(1));
   if (path.startsWith("/vendor/")) return serveAsset(path.slice(1));
   return text("not found", 404);

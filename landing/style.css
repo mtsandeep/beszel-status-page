@@ -13,7 +13,6 @@
   --radius: 10px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
   --max: 1080px;
-  --prose: 68ch;
 }
 
 * { box-sizing: border-box; }
@@ -109,9 +108,11 @@ h2 {
   letter-spacing: -0.01em;
   font-weight: 600;
 }
-.section-sub { margin: 0 0 34px; color: var(--dim); font-size: 13.5px; max-width: var(--prose); }
+.section-sub { margin: 0 0 34px; color: var(--dim); font-size: 13.5px; }
 
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.cards.two { grid-template-columns: 1fr 1fr; }
+.need-note { margin: 26px 0 0; }
 .card {
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--panel); padding: 20px;
@@ -215,7 +216,8 @@ pre {
 pre.oneline { white-space: pre; margin-bottom: 18px; }
 pre .c { color: var(--dimmer); }
 pre .k { color: var(--accent); }
-.codeblock { margin-top: 16px; }
+.s { color: var(--amber); }   /* quoted values: change these */
+.codeblock { margin-top: 16px; min-width: 0; }
 .code-grid .codeblock { margin-top: 0; }
 .code-label {
   display: block;
@@ -228,7 +230,8 @@ pre .k { color: var(--accent); }
 
 /* the copy button sits inside the block's top-right corner, so give the text
    room to clear it instead of letting a long line run underneath */
-.pre-wrap { position: relative; }
+.pre-wrap { position: relative; min-width: 0; }
+.pre-wrap pre { max-width: 100%; min-width: 0; }
 .pre-wrap pre { padding-right: 68px; }
 .oneline-wrap pre { padding-right: 68px; }
 
@@ -261,7 +264,8 @@ footer { padding: 44px 0 60px; }
 
 /* -------------------------------------------------------------- responsive */
 @media (max-width: 860px) {
-  .cards { grid-template-columns: 1fr; }
+  .cards,
+.cards.two { grid-template-columns: 1fr; }
   .code-grid { grid-template-columns: 1fr; }
   .hero { padding-top: 34px; }
   section { padding: 52px 0; }
@@ -270,5 +274,7 @@ footer { padding: 44px 0 60px; }
 }
 @media (max-width: 520px) {
   body { font-size: 14px; }
+  /* long single-line commands wrap on a phone rather than scroll sideways */
+  .oneline-wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .nav { padding: 16px 0; }
 }

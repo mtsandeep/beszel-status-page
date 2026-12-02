@@ -61,7 +61,9 @@ export async function handlePublic(req: Request, path: string) {
     if (!node) return json({ error: "not found" }, 404);
     const runs = await yabs.listFor(node.slug);
     if (!runs.length) return json({ error: "not found" }, 404);
-    return json({ label: node.label, runs });
+    // masked on write, masked again on read: a hand-edited or restored
+    // yabs.json must not be able to publish an address
+    return json({ label: node.label, runs: runs.map((r) => ({ ...r, raw: yabs.redact(r.raw) })) });
   }
 
   return null;

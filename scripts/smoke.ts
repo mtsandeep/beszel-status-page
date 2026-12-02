@@ -163,7 +163,7 @@ r = await call(`/api/admin/node/${TMP}`, { method: "DELETE" });
 ok("override test node removed", r.status);
 
 // pages + assets
-for (const p of ["/", "/admin", "/admin/settings", "/settings.js", "/console.js", "/style.css", "/themes.css", "/app.js", "/admin.js", "/ytabs.js", "/theme.js", "/vendor/tippy.umd.min.js", "/nope", "/../server.ts"]) {
+for (const p of ["/", "/admin", "/admin/settings", "/settings.js", "/onboard.js", "/console.js", "/style.css", "/themes.css", "/app.js", "/admin.js", "/ytabs.js", "/theme.js", "/vendor/tippy.umd.min.js", "/nope", "/../server.ts"]) {
   const res = await fetch(BASE + p);
   ok(`page ${p}`, res.status);
 }

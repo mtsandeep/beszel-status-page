@@ -3,16 +3,60 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>beszel status page — a public page for your Beszel fleet</title>
+
+    <title>Beszel status page — a public page for your fleet</title>
     <meta
       name="description"
-      content="A public status page and inventory for a Beszel-monitored fleet: live metrics from Beszel, plus the cost, renewal and purpose Beszel never tracked, published on your terms."
+      content="A public status page for your Beszel fleet: live uptime, load and disk, plus the price, renewal and purpose it never tracked. One JSON file, no database."
     />
+    <meta
+      name="keywords"
+      content="beszel status page, beszel, public status page, self hosted status page, server uptime page, vps status page, fleet status page, beszel dashboard"
+    />
+    <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#0a0c0d" />
-    <meta property="og:title" content="beszel status page" />
-    <meta property="og:description" content="Beszel's sidekick for your public status page — live metrics plus the facts it never tracked, with a switch for what visitors see." />
+    <link rel="canonical" href="https://status.example.com/" />
+
+    <!-- link previews: og:url and og:image must be absolute, so they carry the same placeholder domain -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="shots/public.webp" />
+    <meta property="og:site_name" content="Beszel status page" />
+    <meta property="og:title" content="Beszel status page — a public page for your fleet" />
+    <meta
+      property="og:description"
+      content="Live uptime, load and disk from Beszel, plus the price, renewal and purpose it never tracked. Publish the fleet, keep the rest private."
+    />
+    <meta property="og:url" content="https://status.example.com/" />
+    <meta property="og:image" content="https://status.example.com/shots/public.webp" />
+    <meta property="og:image:width" content="1600" />
+    <meta property="og:image:height" content="1089" />
+    <meta property="og:image:alt" content="The public page: summary tiles, then a card per node, live from Beszel" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Beszel status page — a public page for your fleet" />
+    <meta
+      name="twitter:description"
+      content="Live uptime, load and disk from Beszel, plus the price, renewal and purpose it never tracked."
+    />
+    <meta name="twitter:image" content="https://status.example.com/shots/public.webp" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "beszel status page",
+        "alternateName": "Beszel status page",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Docker, Linux",
+        "description": "A public status page and inventory for a Beszel-monitored fleet: live uptime, load and disk from Beszel, plus the price, renewal and purpose it never tracked.",
+        "url": "https://status.example.com/",
+        "codeRepository": "https://github.com/mtsandeep/beszel-status-page",
+        "downloadUrl": "https://hub.docker.com/r/mtsandeep/beszel-status-page",
+        "license": "https://opensource.org/licenses/MIT",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "isBasedOn": "https://beszel.dev",
+        "keywords": "beszel, status page, self hosted, uptime, vps"
+      }
+    </script>
+
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="beszel-status-page-logo.png" />
   </head>
@@ -31,7 +75,7 @@
       </nav>
 
       <header class="hero">
-        <h1>Beszel's <em>sidekick</em> for your public status page.</h1>
+        <h1>A <em>public</em> page for your Beszel fleet.</h1>
         <p class="lede">
           Live uptime, load and disk straight from Beszel — plus the cost, renewal and purpose it never tracked.
           <span class="nb">Publish the fleet</span>, keep the rest private.
@@ -107,17 +151,54 @@
       </section>
 
       <section>
+        <h2>What you need</h2>
+        <p class="section-sub">Two things, then it runs.</p>
+        <div class="cards two">
+          <div class="card">
+            <h3>a beszel hub</h3>
+            <p>
+              Already installed somewhere and reachable from this box. The page reads three collections from it over
+              Beszel's API and never writes back.
+            </p>
+          </div>
+          <div class="card">
+            <h3>a read-only beszel user</h3>
+            <p>
+              The systems you want to publish get assigned to it. Create it in the beszel hub's dashboard, or let the app's
+              settings page create it for you.
+            </p>
+          </div>
+        </div>
+        <p class="section-sub need-note">
+          No hub yet? <code>MOCK=1</code> starts it with a fake three-box fleet.
+        </p>
+      </section>
+
+      <section>
         <h2>Run it</h2>
         <p class="section-sub">
-          On Docker Hub as <code>mtsandeep/beszel-status-page</code>. One line, one volume:
+          On Docker Hub as <code>mtsandeep/beszel-status-page</code>. One command, one volume — only the
+          <code>-e</code> values are yours to change:
         </p>
 
           <div class="codeblock">
-            <div class="pre-wrap oneline-wrap">
+            <div class="pre-wrap">
               <button class="copy" type="button" data-copy>copy</button>
-<pre><span class="k">docker</span> run -d --name beszel-status-page -p 4317:4317 -v bsp-data:/data --env-file .env mtsandeep/beszel-status-page:latest</pre>
+<pre><span class="k">docker</span> run -d --name beszel-status-page -p 4317:4317 \
+  -v bsp-data:/data \
+  -e BESZEL_URL=https://beszel.example.com \
+  -e BESZEL_IDENTITY=beszel-readonly@example.com \
+  -e BESZEL_PASSWORD=<span class="s">'the-readonly-password'</span> \
+  -e ADMIN_PASSWORD=<span class="s">'the-password-you-want'</span> \
+  -e SESSION_SECRET=<span class="s">'any-long-random-string'</span> \
+  mtsandeep/beszel-status-page:latest</pre>
             </div>
           </div>
+
+        <p class="section-sub need-note">
+          No beszel hub yet? Leave the three <code>BESZEL_</code> values off and it starts in mock mode. Prefer a file?
+          The same five values in <code>.env</code> work with <code>--env-file .env</code>.
+        </p>
 
         <div class="code-grid">
           <div class="codeblock">
@@ -139,9 +220,12 @@
             <span class="code-label">.env</span>
             <div class="pre-wrap">
               <button class="copy" type="button" data-copy>copy</button>
-<pre>BESZEL_URL=https://beszel.example.com
+<pre><span class="c"># a read-only Beszel user, not the admin one</span>
+BESZEL_URL=https://beszel.example.com
 BESZEL_IDENTITY=beszel-readonly@example.com
 BESZEL_PASSWORD=your-beszel-readonly-password
+
+<span class="c"># this page's own login</span>
 ADMIN_PASSWORD=change-me
 SESSION_SECRET=long-random-string
 PORT=4317</pre>

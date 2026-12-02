@@ -1561,3 +1561,270 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   margin-top: 12px;
 }
 .settings-hint { font-size: 10px; letter-spacing: 0.06em; color: var(--dim); }
+
+/* ------------------------------------------------------- onboarding (settings) */
+/* deliberately unlike the other panels: this is a one-off action, not a form you
+   keep coming back to, so it gets an accent border, a kicker and its own row */
+.onboard {
+  border-color: rgba(var(--accent-rgb), 0.4);
+  background:
+    linear-gradient(115deg, rgba(var(--accent-rgb), 0.07), transparent 55%),
+    var(--panel);
+}
+.onboard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.onboard-text { min-width: 0; flex: 1 1 320px; }
+.onboard-kicker {
+  margin: 0 0 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.onboard-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.onboard-copy { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--dim); }
+.onboard-note {
+  margin: 14px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-hot);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dimmer);
+}
+.onboard-note code { color: var(--accent); }
+.onboard-btn { flex: 0 0 auto; }
+
+/* ------------------------------------------------------------------- wizard */
+/* the modal is a column: header + steps stay put, the active step scrolls, so a
+   hub with fifty systems cannot push the buttons off screen */
+/* fixed height: the modal must not resize between steps, so every step fills
+   the same box and the buttons sit in the same place throughout */
+.modal.wiz {
+  width: min(560px, calc(100vw - 32px));
+  height: min(86vh, 560px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.wiz-head { flex: 0 0 auto; }
+.wiz-sub { margin: 0 0 4px; }
+
+.wiz-steps {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 16px;
+  padding: 0;
+  list-style: none;
+  flex: 0 0 auto;
+}
+.wiz-steps li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dimmer);
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wiz-steps li span {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--line-hot);
+  border-radius: 50%;
+  font-size: 8.5px;
+}
+.wiz-steps li.on { color: var(--accent); border-top-color: var(--accent); }
+.wiz-steps li.on span { color: var(--accent); border-color: var(--accent); }
+.wiz-steps li.done { color: var(--dim); }
+.wiz-steps li.done span { color: var(--dim); border-color: var(--line-hot); }
+
+.wiz-step {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.wiz-step::-webkit-scrollbar { width: 8px; }
+.wiz-step::-webkit-scrollbar-thumb { background: var(--line-hot); border-radius: 8px; }
+
+.wiz-copy { margin: 0 0 14px; font-size: 12.5px; line-height: 1.6; color: var(--dim); }
+.wiz-copy code, .wiz-copy b { color: var(--accent); font-size: 12px; }
+.wiz-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dimmer);
+}
+.wiz-step input:not([type="checkbox"]),
+.wiz-step select {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 9px 11px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--bg);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+}
+.wiz-step input:focus,
+.wiz-step select:focus { outline: none; border-color: var(--accent); }
+.wiz-step select { cursor: pointer; }
+
+/* the checkbox is a checkbox: before this it inherited width:100% and squashed
+   the name and the count either side of it */
+.wiz-step input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* helper lines: a rule down the left keeps them visibly separate from the
+   fields, so the form reads as fields + quiet notes, not a wall of text */
+.wiz-aside {
+  margin: -4px 0 14px;
+  padding: 1px 0 1px 10px;
+  border-left: 2px solid var(--line-hot);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dimmer);
+}
+.wiz-aside code { color: var(--dim); }
+/* result bar: green, tick first, sits at the top of the modal once the work is done */
+.wiz-alert {
+  flex: 0 0 auto;
+  margin: 10px 0 0;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-hot);
+  color: var(--dim);
+}
+.wiz-alert.success {
+  color: var(--up);
+  border-color: rgba(var(--up-rgb), 0.5);
+  background: rgba(var(--up-rgb), 0.09);
+}
+.wiz-alert.success b { color: var(--up); font-weight: 600; }
+.wiz-alert.loading { color: var(--dim); background: var(--bg); }
+.wiz-tick { color: var(--up); font-weight: 700; margin-right: 2px; }
+/* three pulsing dots while the hub is being written to */
+.wiz-dots::after {
+  content: "";
+  animation: wiz-dots 1.1s steps(4, end) infinite;
+}
+@keyframes wiz-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+.wiz-who {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  font-size: 10.5px;
+  color: var(--accent);
+}
+.wiz-count { margin: 8px 0 0; font-size: 10.5px; color: var(--dimmer); }
+.wiz-count b { font-weight: 400; color: var(--dim); }
+
+.wiz-pw { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.wiz-pw input { margin-bottom: 0; }
+.wiz-pw .wiz-link { flex: 0 0 auto; }
+
+.wiz-systems-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.wiz-systems-head .wiz-label { margin: 0; }
+.wiz-search { margin-bottom: 8px !important; }
+.wiz-list {
+  flex: 1 1 auto;
+  min-height: 96px;
+  overflow-y: auto;
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+}
+.wiz-sys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line);
+}
+.wiz-sys:last-child { border-bottom: 0; }
+.wiz-sys:hover { background: rgba(var(--accent-rgb), 0.06); }
+.wiz-sys-name { flex: 1 1 auto; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wiz-sys-meta { flex: 0 0 auto; font-size: 10px; color: var(--dimmer); }
+.wiz-empty { margin: 12px; }
+.wiz-count { margin: 8px 0 0; }
+
+.wiz-env {
+  margin: 0 0 12px;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--accent);
+  background: var(--bg);
+  border: var(--line-w) solid var(--line-hot);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.wiz-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: auto 0 2px;
+  padding-top: 14px;
+  flex: 0 0 auto;
+}
+.wiz-hint { font-size: 10.5px; color: var(--dimmer); display: block; margin-top: 6px; }
+.wiz-link {
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted var(--line-hot);
+  cursor: pointer;
+}
+.wiz-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+#wiz-err-1, #wiz-err-2, #wiz-err-3 { margin: 0 0 10px; }
