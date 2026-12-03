@@ -1,6 +1,10 @@
 /* beszel-status-page — operator console */
 
 import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
+import { fmtWhen, fmtTime } from "./locale.js";
+
+/** ISO 4217 codes from the runtime */
+const CODES = new Set(typeof Intl !== "undefined" && Intl.supportedValuesOf ? Intl.supportedValuesOf("currency") : []);
 
 let STATE = null;
 let NODE_FILTER = "";
@@ -123,7 +127,7 @@ function renderLink() {
     row("hub", hubLink(STATE.hub)) +
     row("auth", b.ok ? `<span style="color:var(--green)">connected</span>` : `<span style="color:var(--red)">failing</span>`) +
     row("systems", `${(b.systems || []).length} discovered`) +
-    row("snapshot", new Date(b.at || Date.now()).toLocaleString("en-IN", { hour12: false }));
+    row("snapshot", fmtWhen(b.at || Date.now()));
 
   hint.innerHTML = b.ok
     ? (b.systems || []).length === 0
@@ -250,8 +254,7 @@ function specPanel(n, l) {
 }
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
-const nowTime = () =>
-  new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+const nowTime = () => fmtTime(new Date());
 
 /** an existing note is read-only text, with created/edited stamps on the side */
 function noteItem(note) {
@@ -285,7 +288,7 @@ const fmtDay = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? String(iso)
-    : d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    : fmtWhen(d);
 };
 
 /* yabs report viewer: newest tab open, older runs behind tabs */
@@ -392,7 +395,7 @@ function yabsItem(run) {
   const when = new Date(run.at);
   const label = Number.isNaN(when.getTime())
     ? run.at
-    : when.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    : fmtWhen(when);
   return `<div class="note-item" data-yabs-run data-id="${esc(run.id)}">
     <div class="note-main"><p class="note-body">${esc(label)}</p></div>
     <div class="note-side">
@@ -471,7 +474,13 @@ function renderNodes() {
         const isNarrow = ["price", "currency", "renewsOn", "boughtOn"].includes(key);
         return `<div class="field${isNarrow ? "" : ""}">
           <label>${label}</label>
-          <input data-key="${key}" type="${type}" value="${esc(val)}" ${key === "price" ? 'step="0.01" min="0"' : ""} />
+          <input data-key="${key}" type="${type}" value="${esc(val)}" ${
+            key === "price"
+              ? 'step="0.01" min="0"'
+              : key === "currency"
+                ? 'maxlength="3" spellcheck="false" autocomplete="off" data-code'
+                : ""
+          } />
         </div>`;
       }).join("");
 
@@ -563,6 +572,16 @@ function renderNodes() {
 
   wrap.querySelectorAll(".nodeform").forEach((form) => {
     const slug = form.dataset.slug;
+    // three letters, upper case
+    form.querySelectorAll("input[data-code]").forEach((el) =>
+      el.addEventListener("input", () => {
+        const at = el.selectionStart;
+        el.value = el.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3);
+        el.setSelectionRange(at, at);
+        // flag a code the runtime does not know
+        el.classList.toggle("bad", el.value.length === 3 && CODES.size > 0 && !CODES.has(el.value));
+      }),
+    );
     const collect = () => {
       const out = {};
       form.querySelectorAll("[data-key]").forEach((el) => {
@@ -705,7 +724,8 @@ function renderNodes() {
         method: "PUT",
         body: JSON.stringify(collect()),
       });
-      if (res.error) return toast(res.error);
+      // a rejected save keeps the typed values on screen so they can be fixed
+      if (res.error) return toast(res.hint ? `${res.error} — ${res.hint}` : res.error);
       form.classList.remove("dirty");
       // the other row held the system we just picked: the two links were exchanged,
       // so say so instead of leaving the operator to spot the change themselves

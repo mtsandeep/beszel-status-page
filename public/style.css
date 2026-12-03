@@ -1384,6 +1384,60 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .field.check input { width: auto; flex: none; }
 .field.check label { text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--dim); white-space: nowrap; }
 
+/* spend-currency panel: the two rate sources, and the manual-rates modal */
+/* status text and its action sit together; only the modal's buttons go right */
+.fxrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fxmodal {
+  width: min(560px, 92vw);
+  max-height: 84vh;
+  padding: 18px;
+  font-family: var(--mono);
+  color: var(--ink);
+  background: var(--panel-solid);
+  border: var(--line-w) solid var(--line);
+}
+.fxmodal::backdrop { background: rgba(0, 0, 0, 0.62); }
+.fxmodal-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dimmer);
+}
+.fxgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.fxrate { display: flex; flex-direction: column; gap: 3px; }
+.fxrate span { font-size: 10px; letter-spacing: 0.1em; color: var(--dimmer); }
+.fxrate input {
+  width: 100%;
+  padding: 6px 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+}
+/* the pinned base cell: same box as an input, but nothing to focus or select */
+.fxval {
+  padding: 6px 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dimmer);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+  cursor: default;
+  user-select: none;
+}
+.fxrate input:focus { outline: none; border-color: var(--line-hot); }
+.fxmodal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
 /* private notes: existing ones are read-only items with stamps, one input for new */
 /* yabs block in the console: one compact line, panel on demand */
 /* ---------------------------------------------- beszel details + overrides */
@@ -1526,6 +1580,8 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 }
 .login-row .btn { white-space: nowrap; }
 .err { color: var(--red); font-size: 12px; margin-top: 10px; min-height: 16px; }
+/* a code the runtime does not recognise, flagged while it is being typed */
+.nodeform input.bad { border-color: var(--red); }
 
 .toast {
   position: fixed;

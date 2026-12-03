@@ -1,5 +1,7 @@
 /* beszel-status-page — public page: ambient effects, boot line, fleet cards */
 
+import { LOCALE, fmtWhen, fmtDay } from "./locale.js";
+
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -210,7 +212,10 @@ function initTips() {
   });
 }
 
-const nf = (n) => Number(n).toLocaleString("en-US");
+/** attribute-safe for our own tooltip markup: keep <b>/<br>, never a raw quote */
+const tipAttr = (s) => String(s).replace(/"/g, "&quot;");
+
+const nf = (n) => Number(n).toLocaleString(LOCALE);
 const gib = (b) => b / 1024 ** 3;
 
 /** same rule as the server: MB below 1 GiB, GB above */
@@ -254,11 +259,40 @@ function declaredGB(s) {
   return u === "tb" ? v * 1024 : u === "mb" ? v / 1024 : v;
 }
 
-const money = (v, cur) => {
+/** the glyph for a currency code, or null. */
+function glyph(code, display) {
+  try {
+    const parts = new Intl.NumberFormat(LOCALE, { style: "currency", currency: code, currencyDisplay: display }).formatToParts(0);
+    return parts.find((p) => p.type === "currency")?.value || null;
+  } catch {
+    return null;
+  }
+}
+
+/** resolved once per code */
+const SYMBOLS = new Map();
+function symbolOf(code) {
+  if (!code) return null;
+  if (SYMBOLS.has(code)) return SYMBOLS.get(code);
+  const narrow = glyph(code, "narrowSymbol");
+  // "$" alone is ambiguous (USD/CAD/NZD/MXN); the wide form names it
+  const sym = narrow === "$" && code !== "USD" ? glyph(code, "symbol") || narrow : narrow;
+  SYMBOLS.set(code, sym);
+  return sym;
+}
+
+/** cents on a card, whole numbers in the fleet total */
+const money = (v, cur, { round = false } = {}) => {
   if (v == null) return null;
-  const sym = { INR: "₹", USD: "$", EUR: "€", GBP: "£" }[cur] || "";
-  const n = Math.round(v);
-  return sym + n.toLocaleString("en-IN");
+  const n = round ? Math.round(v) : Math.round(v * 100) / 100;
+  const body =
+    round || Number.isInteger(n)
+      ? n.toLocaleString(LOCALE)
+      : n.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (!cur) return body;
+  const sym = symbolOf(cur);
+  // no glyph of its own: say the code
+  return !sym || sym === cur ? `${body} ${cur}` : sym + body;
 };
 
 const cycleLabel = (c) => ({ monthly: "/mo", quarterly: "/qtr", yearly: "/yr" }[c] || "");
@@ -274,6 +308,8 @@ let AUTHED = false;
 let LAST = null;
 /** what the operator publishes; the server sends it with every summary */
 let SHOW = { pricing: true, renewals: true, plans: true, benchmarks: true };
+/** "single" shows one converted figure, "split" shows one per currency */
+let CURRENCY = { mode: "split", base: "USD" };
 let SEARCH = "";
 let VIEW = localStorage.getItem("bsp-view") === "list" ? "list" : "grid";
 /** true until the fleet has been painted once, so only the first paint animates */
@@ -502,7 +538,13 @@ function card(n, i) {
     ${n.purpose ? `<p class="purpose">// ${esc(n.purpose)}</p>` : ""}
 
     <div class="card-foot">
-      <span>${[alive && up ? `<span class="dim">up</span> ${up}` : "", renewal].filter(Boolean).join(" · ")}</span>
+      <span>${[
+        alive && up ? `<span class="dim">up</span> ${up}` : "",
+        n.owned ? `<span class="dim">owned</span> ${esc(n.owned)}` : "",
+        renewal,
+      ]
+        .filter(Boolean)
+        .join(" · ")}</span>
       <span>${price}</span>
       ${
         // the foot row is only a row in list view; the purpose follows the
@@ -522,13 +564,23 @@ function card(n, i) {
   </article>`;
 }
 
-/**
- * The readout strip is rebuilt from the payload every refresh, so an unpublished
- * tile is absent from the DOM rather than hidden: the row then has exactly as
- * many cells as it renders, and `data-count` lets CSS divide the width evenly.
- */
+/** rebuilt every refresh; `data-count` divides the row evenly */
 function renderReadout(t) {
   const spend = Object.entries(t.monthly || {});
+  // one converted figure on top, the currencies that made it in the tooltip
+  const conv = t.converted;
+  const single = CURRENCY.mode === "single" && conv && spend.length > 1;
+  // one line per contributing currency; zero rows are noise, the base is the tile
+  const spendTip = single
+    ? spend
+        .filter(([, v]) => v > 0)
+        .map(([c, v]) => `<b>${money(v, c)}</b> ${esc(c)}`)
+        .join("<br>")
+    : "";
+  const due = t.nextRenewal;
+  const dueTip = due
+    ? `${due.label}${due.price != null ? ` · ${money(due.price, due.currency)}${cycleLabel(due.cycle)}` : ""}`
+    : "";
   const tiles = [
     { k: "nodes", label: "nodes", v: `${t.online}/${t.nodes}` },
     { k: "vcpu", label: "vcpu", v: t.vcpu || "—" },
@@ -538,15 +590,38 @@ function renderReadout(t) {
       label: "disk",
       v: t.diskGB ? (t.diskGB >= 1024 ? `${(t.diskGB / 1024).toFixed(1)}<small> TB</small>` : `${t.diskGB}<small> GB</small>`) : "—",
     },
-    SHOW.pricing ? { k: "spend", label: "spend / mo", v: spend.length ? spend.map(([c, v]) => money(v, c)).join(" <small>+</small> ") : "—" } : null,
-    SHOW.renewals ? { k: "renew", label: "next renewal", v: t.nextRenewalDays == null ? "—" : `${t.nextRenewalDays}<small> days</small>` } : null,
+    SHOW.pricing
+      ? {
+          k: "spend",
+          label: "spend / mo",
+          v: !spend.length
+            ? "—"
+            : single
+              ? money(conv.amount, conv.currency, { round: true })
+              : spend.map(([c, v]) => money(v, c, { round: true })).join(" <small>+</small> "),
+          tip: spendTip,
+        }
+      : null,
+    SHOW.renewals
+      ? {
+          k: "renew",
+          label: "next renewal",
+          v: t.nextRenewalDays == null ? "—" : `${t.nextRenewalDays}<small> days</small>`,
+          tip: dueTip,
+        }
+      : null,
   ].filter(Boolean);
 
   const box = $("#readout");
   if (!box) return;
   box.dataset.count = String(tiles.length);
   box.innerHTML = tiles
-    .map((x) => `<div class="ro" data-k="${x.k}"><span class="ro-k">${x.label}</span><span class="ro-v">${x.v}</span></div>`)
+    .map(
+      (x) =>
+        `<div class="ro" data-k="${x.k}"${x.tip ? ` data-tip="${tipAttr(x.tip)}"` : ""}><span class="ro-k">${
+          x.label
+        }</span><span class="ro-v">${x.v}</span></div>`,
+    )
     .join("");
 }
 
@@ -554,6 +629,7 @@ function outlet(summary) {
   AUTHED = Boolean(summary.authed);
   LAST = summary;
   SHOW = { ...SHOW, ...(summary.meta?.show || {}) };
+  CURRENCY = { ...CURRENCY, ...(summary.meta?.currency || {}) };
 
   renderReadout(summary.totals || {});
 
@@ -586,9 +662,9 @@ function outlet(summary) {
       a.style.display = "none";
     }
 
-    $("#stamp").textContent = `snapshot ${new Date(summary.beszel?.at || Date.now()).toLocaleString("en-IN", {
-      hour12: false,
-    })}${summary.beszel?.ok ? "" : " · beszel unreachable"}`;
+    $("#stamp").textContent = `snapshot ${fmtWhen(summary.beszel?.at || Date.now())}${
+      summary.beszel?.ok ? "" : " · beszel unreachable"
+    }`;
   }
 }
 
@@ -605,11 +681,6 @@ window.addEventListener("resize", () => {
     if (YABS.open && YABS.runs.length) renderYabsTabs(YABS.active || 0);
   }, 120);
 });
-
-const fmtDay = (iso) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-};
 
 function yabsRunHtml(run) {
   // raw report, exactly as pasted — nobody needs it re-formatted

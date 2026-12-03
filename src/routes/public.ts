@@ -1,6 +1,7 @@
 /** Public, anonymous-facing endpoints: everything the dashboard needs. */
 import * as beszel from "../beszel.ts";
 import * as store from "../store.ts";
+import * as fx from "../fx.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json } from "../http.ts";
@@ -19,6 +20,9 @@ export async function handlePublic(req: Request, path: string) {
 
   if (path === "/api/summary") {
     const [inv, snap] = await Promise.all([store.load(), beszel.snapshot()]);
+    // fetched table when the operator asked for one, their own numbers otherwise
+    const prefs = inv.meta.currency;
+    const table = prefs.auto ? (await fx.rates()).rates : fx.manualTable(prefs);
     const authed = isAdmin(req);
     const source = snap.mock && !inv.nodes.length ? mockInventory(snap.systems) : inv.nodes;
     // alphabetical everywhere the inventory is read
@@ -37,6 +41,8 @@ export async function handlePublic(req: Request, path: string) {
         themeFx: THEME_FX[isTheme(inv.meta.theme) ? inv.meta.theme : DEFAULT_THEME],
         // so the client can drop the tiles and chips instead of rendering "—"
         show,
+        // how the spend tile reads, and what the single figure is expressed in
+        currency: inv.meta.currency,
       },
       mode: snap.mock ? "mock" : snap.ok ? "live" : "degraded",
       authed,
@@ -46,7 +52,11 @@ export async function handlePublic(req: Request, path: string) {
         link: BESZEL_PROJECT_URL,
         ...(authed ? { hub: beszel.hubUrl() || null } : {}),
       },
-      totals: buildTotals(visible, snap.systems, show),
+      totals: buildTotals(visible, snap.systems, show, {
+        mode: inv.meta.currency.mode,
+        base: inv.meta.currency.base,
+        rates: table,
+      }),
       nodes,
     });
   }

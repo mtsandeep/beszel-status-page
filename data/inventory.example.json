@@ -14,6 +14,12 @@
       "renewals": false,
       "plans": true,
       "benchmarks": true
+    },
+    "currency": {
+      "mode": "single",
+      "base": "USD",
+      "auto": true,
+      "rates": {}
     }
   },
   "nodes": [
@@ -29,7 +35,7 @@
       "disk": "40 GB NVMe",
       "bandwidth": "1 Gbit unmetered",
       "price": 600,
-      "currency": "INR",
+      "currency": "USD",
       "cycle": "monthly",
       "renewsOn": "2026-02-01",
       "purpose": "app + CI runner",
@@ -53,7 +59,7 @@
       "disk": "256 GB NVMe",
       "bandwidth": "32 TB @ 1 Gbit",
       "price": 8000,
-      "currency": "INR",
+      "currency": "USD",
       "cycle": "yearly",
       "renewsOn": "2026-06-01",
       "purpose": "primary box"
@@ -70,7 +76,7 @@
       "disk": "10 GB NVMe",
       "bandwidth": "500 GB @ 1 Gbit",
       "price": 300,
-      "currency": "INR",
+      "currency": "USD",
       "cycle": "monthly",
       "renewsOn": "2026-01-20",
       "purpose": "demo box"

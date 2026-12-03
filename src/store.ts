@@ -50,6 +50,18 @@ export type Logo = {
   wordmark: string;
 };
 
+/** how the spend tile reads: one converted figure, or one figure per currency */
+export type CurrencyMode = "single" | "split";
+export type CurrencyPrefs = {
+  mode: CurrencyMode;
+  /** the currency the single figure is expressed in */
+  base: string;
+  /** fetch a daily table, or use `rates` */
+  auto: boolean;
+  /** units of each currency per 1 `base` */
+  rates: Record<string, number>;
+};
+
 export type Meta = {
   title: string;
   tagline: string;
@@ -57,6 +69,7 @@ export type Meta = {
   logo: Logo;
   /** which field groups the public page may render */
   public: PublicMap;
+  currency: CurrencyPrefs;
   updated: string | null;
 };
 
@@ -75,6 +88,7 @@ const blank = (): Inventory => ({
     theme: "plain-dark",
     logo: { mode: "auto", custom: "", wordmark: "" },
     public: { ...PUBLIC_ALL },
+    currency: { mode: "single", base: DEFAULT_CURRENCY, auto: true, rates: {} },
     updated: null,
   },
   nodes: [],
@@ -96,16 +110,20 @@ const parse = (data: any): Inventory => ({
       (acc, id) => ({ ...acc, [id]: typeof data?.meta?.public?.[id] === "boolean" ? data.meta.public[id] : PUBLIC_ALL[id] }),
       {} as PublicMap,
     ),
+    // absent in files written before the setting existed: one converted total, fetched
+    currency: {
+      mode: data?.meta?.currency?.mode === "split" ? "split" : "single",
+      base: isCurrencyCode(data?.meta?.currency?.base)
+        ? data.meta.currency.base.trim().toUpperCase()
+        : DEFAULT_CURRENCY,
+      auto: data?.meta?.currency?.auto !== false,
+      rates: cleanRates(data?.meta?.currency?.rates),
+    },
   },
   nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
 });
 
-/**
- * Seeded from the tracked example, so a fresh install starts with the real
- * schema and settings — but no nodes. Demo rows in a brand-new deployment
- * would publish themselves the moment the page goes live; `MOCK=1` is where
- * a populated demo fleet belongs.
- */
+/** A fresh install gets the example's schema and settings — but no nodes: demo rows would publish themselves. */
 async function seed(): Promise<Inventory> {
   try {
     const example = Bun.file(EXAMPLE);
@@ -262,6 +280,21 @@ export function normalizeNotes(v: any): Note[] {
   const legacy = String(v ?? "").trim();
   return legacy ? [{ id: noteId(), text: legacy, at: today() }] : [];
 }
+
+export const isCurrencyCode = (v: unknown): v is string =>
+  typeof v === "string" && /^[A-Z]{3}$/.test(v.trim().toUpperCase());
+
+/** drop anything that is not a usable manual rate rather than guessing at it */
+export const cleanRates = (raw: unknown): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [code, value] of Object.entries(raw as Record<string, unknown>)) {
+    const key = String(code).trim().toUpperCase();
+    const n = Number(value);
+    if (isCurrencyCode(key) && Number.isFinite(n) && n > 0) out[key] = n;
+  }
+  return out;
+};
 
 export const slugify = (s: string) =>
   s

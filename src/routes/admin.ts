@@ -2,10 +2,13 @@
 import * as beszel from "../beszel.ts";
 import * as provision from "../provision.ts";
 import * as store from "../store.ts";
+import * as fx from "../fx.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json } from "../http.ts";
 import {
+  CURRENCY_CODES,
+  DEFAULT_CURRENCY,
   DEFAULT_THEME,
   THEMES,
   THEME_FX,
@@ -66,6 +69,7 @@ export async function handleAdmin(req: Request, path: string) {
         },
         public: inv.meta.public,
         publicFields: PUBLIC_FIELDS,
+        currency: inv.meta.currency,
         updated: inv.meta.updated,
       });
     }
@@ -95,6 +99,38 @@ export async function handleAdmin(req: Request, path: string) {
         if (typeof value !== "boolean") return json({ error: `${id} must be true or false` }, 400);
         nextPublic[id] = value;
       }
+      // currency: which figure the spend tile shows, and where its rates come from
+      const hasCurrency = !!body.currency && typeof body.currency === "object";
+      const rawCurrency = (hasCurrency ? body.currency : {}) as Record<string, unknown>;
+      const nextCurrency = { ...inv.meta.currency };
+      if (hasCurrency) {
+        const mode = String(rawCurrency.mode ?? nextCurrency.mode).trim();
+        if (mode !== "single" && mode !== "split") return json({ error: `unknown currency mode “${mode}”` }, 400);
+        const base = String(rawCurrency.base ?? nextCurrency.base).trim().toUpperCase();
+        if (!store.isCurrencyCode(base)) {
+          return json({ error: `“${String(rawCurrency.base ?? "").trim() || "empty"}” is not a currency code — 3 letters, e.g. USD` }, 400);
+        }
+        nextCurrency.mode = mode;
+        nextCurrency.base = base;
+        nextCurrency.auto = rawCurrency.auto !== false;
+        if (rawCurrency.rates !== undefined) {
+          if (!rawCurrency.rates || typeof rawCurrency.rates !== "object") {
+            return json({ error: "rates must be an object of code → number" }, 400);
+          }
+          const rates: Record<string, number> = {};
+          for (const [code, value] of Object.entries(rawCurrency.rates as Record<string, unknown>)) {
+            const key = String(code).trim().toUpperCase();
+            if (!store.isCurrencyCode(key)) return json({ error: `“${String(code)}” is not a currency code — 3 letters, e.g. USD` }, 400);
+            const n = Number(value);
+            if (!Number.isFinite(n) || n <= 0) return json({ error: `rate for ${key} must be a number above 0` }, 400);
+            rates[key] = n;
+          }
+          // the base is 1
+          nextCurrency.rates = { ...rates, [base]: 1 };
+        }
+        const known = store.isCurrencyCode(base) && (CURRENCY_CODES.size === 0 || CURRENCY_CODES.has(base));
+        if (!known) return json({ error: `“${base}” is not a currency code` }, 400);
+      }
       if (hasLogo) {
         if (!isLogoMode(logoMode)) return json({ error: `unknown logo mode “${logoMode}”` }, 400);
         if (logoMode === "custom" && !logoCustom.trim())
@@ -114,6 +150,7 @@ export async function handleAdmin(req: Request, path: string) {
           theme,
           logo: hasLogo ? { mode: logoMode as "auto" | "custom", custom: logoCustom, wordmark } : inv.meta.logo,
           public: nextPublic,
+          currency: nextCurrency,
         },
       });
       return json({
@@ -123,6 +160,7 @@ export async function handleAdmin(req: Request, path: string) {
         theme: saved.meta.theme,
         logo: saved.meta.logo,
         public: saved.meta.public,
+        currency: saved.meta.currency,
         lines: logo.art(saved.meta).length,
       });
     }
@@ -159,6 +197,23 @@ export async function handleAdmin(req: Request, path: string) {
   }
 
   if (path === "/api/admin/probe") return json(await beszel.probe());
+
+  // reference rates: status, fleet currencies, and a table re-anchored on the base
+  if (path === "/api/admin/fx") {
+    const inv = await store.load();
+    const prefs = inv.meta.currency;
+    if (req.method === "POST") await fx.refresh(true);
+    const info = await fx.info();
+    return json({
+      ok: true,
+      ...info,
+      anchor: info.base,
+      base: prefs.base,
+      auto: prefs.auto,
+      used: [...new Set(inv.nodes.map((n) => (n.currency || DEFAULT_CURRENCY).toUpperCase()))].sort(),
+      suggested: await fx.suggested(prefs.base),
+    });
+  }
 
   if (path === "/api/admin/refresh" && req.method === "POST") {
     const snap = await beszel.snapshot(true);
@@ -246,6 +301,15 @@ export async function handleAdmin(req: Request, path: string) {
 
     if (req.method === "PUT") {
       const body: any = await req.json().catch(() => ({}));
+      if (body.currency !== undefined) {
+        const raw = String(body.currency ?? "").trim();
+        if (raw) {
+          const code = raw.toUpperCase();
+          const known = store.isCurrencyCode(code) && (CURRENCY_CODES.size === 0 || CURRENCY_CODES.has(code));
+          if (!known) return json({ error: `“${code || raw}” is not a currency code` }, 400);
+          body.currency = code;
+        }
+      }
       const prev = idx >= 0 ? inv.nodes[idx] : null;
       const prevNotes = prev?.notes || [];
       const merged = store.normalize({
@@ -253,18 +317,14 @@ export async function handleAdmin(req: Request, path: string) {
         ...body,
         slug: prev ? prev.slug : slug,
       });
-      // a different system means different hardware: the cached specs describe
-      // the box this row used to point at, so they must not outlive the link.
-      // The operator's own values live in overrides and are untouched.
+      // new system, new hardware: cached specs must not outlive the link (overrides are the operator's).
       const relinked = (prev?.id || "") !== (merged.id || "");
       if (relinked) {
         merged.cpu = undefined;
         merged.ram = undefined;
         merged.os = undefined;
       }
-      // one system belongs to one row. Picking a system another row already holds
-      // is how an operator swaps two links, so exchange them instead of leaving
-      // one system drawn twice (two rows on the previous system's numbers).
+      // one system belongs to one row, and picking a held one is how two links get swapped.
       let swappedWith: string | undefined;
       if (merged.id) {
         const holder = inv.nodes.find((n, i) => i !== idx && n.id === merged.id);

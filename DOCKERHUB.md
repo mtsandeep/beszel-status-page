@@ -23,7 +23,7 @@ docker run -d --name beszel-status-page -p 4317:4317 \
 
 Public page at <http://localhost:4317>, console at <http://localhost:4317/admin>. For a permanent install put those values in `.env` with `--env-file .env` instead of `-e`: `-e` values are visible in `docker inspect` and in your shell history.
 
-No Beszel hub yet? Start it with `-e MOCK=1` and no other variables — it runs on a synthetic three-box fleet so you can see the layout.
+No Beszel hub yet? Start it with `-e MOCK=1` and no other variables — it runs on a synthetic ten-box fleet so you can see the layout.
 
 ## Environment
 
@@ -34,6 +34,7 @@ No Beszel hub yet? Start it with `-e MOCK=1` and no other variables — it runs 
 * `PORT` — default `4317`.
 * `DATA_DIR` — default `/data`, which is where the volume mounts.
 * `MOCK=1` — synthetic fleet, for a look without a hub.
+* `FX=off` — skip the daily reference-rate fetch; totals convert from the built-in table instead.
 
 ## Volume
 

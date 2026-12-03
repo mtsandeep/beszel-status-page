@@ -16,7 +16,7 @@ Docker image `mtsandeep/beszel-status-page` · project homepage <https://beszel-
 
 ## Before you start
 
-1. **A Beszel hub you can reach** — this app only reads from it (three collections, cached for 45 seconds) and never writes to it.
+1. **A Beszel hub you can reach** — this app only reads from it, and never writes to it.
 2. **A read-only user on that beszel hub** — the systems you want to publish get assigned to it. Create it in the beszel hub's dashboard, or have the app's settings page create it for you (see [Connecting Beszel](#connecting-beszel)).
 
 No beszel hub yet? Leave `BESZEL_URL` empty or run with `MOCK=1`: the app starts with a synthetic ten-box fleet so you can see the layout without one.

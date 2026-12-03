@@ -1,6 +1,6 @@
 # Architecture
 
-What comes from Beszel, what lives in JSON, and where each file sits.
+What comes from Beszel, what lives in JSON, and how the pieces fit.
 
 ## Division of labour
 
@@ -11,36 +11,21 @@ What comes from Beszel, what lives in JSON, and where each file sits.
 | Specs (cores, threads, RAM, OS) | Beszel `system_details`, re-derived on sync |
 | Price, cycle, renewal, provider, location, notes | `data/inventory.json`, edited in the console |
 | YABS benchmark reports | `data/yabs.json`, stored as pasted, IP addresses masked |
+| Reference conversion rates | `data/fx.json`, fetched at most once a day while fetching is on |
 
 The public page never receives a Beszel token, a system id, a slug, a hub URL or your private notes. `src/view.ts` serialises an allow-list of fields, and only a logged-in operator gets the extra `beszelUrl`.
 
 ## Layout
 
 ```
-server.ts              entry point: config, router, Bun.serve  (~40 lines)
-src/config.ts          every environment-derived value in one place
-src/http.ts            json()/text()/static files
-src/auth.ts            session cookie, HMAC token, login throttle
-src/beszel.ts          PocketBase REST client + 45 s snapshot cache (server-side only)
-src/provision.ts       hub onboarding: superuser token, create read-only user, share systems
-src/store.ts           inventory.json persistence, normalisation, date helpers
-src/yabs.ts            benchmark runs: store verbatim, mask addresses, hashed handle
-src/view.ts            the public projection: matchLive(), publicNode(), buildTotals()
-src/mock.ts            synthetic fleet for mock mode
-src/routes/public.ts   /api/summary, /api/health, /api/yabs/:handle
-src/routes/auth.ts     /api/login, /api/logout
-src/routes/admin.ts    everything under /api/admin (session required)
-public/                no build step: index.html, admin.html, app.js, admin.js, ytabs.js
-public/console.js      shared console plumbing (login gate, api(), toast)
-public/onboard.js      settings → Configure Beszel hub wizard
-public/style.css       layout + components
-public/themes.css      palettes: matrix (default), amber, ice, paper, christmas, plain-dark, plain-light
-public/theme.js        applies a theme id + its ambient effect at runtime
-public/settings.html   /admin/settings — title, tagline, theme, beszel access
-public/settings.js     settings form: preview, save, revert
-data/                  inventory.json + yabs.json (git-ignored; see inventory.example.json)
-scripts/               smoke test, one-off helpers
+server.ts   routes and Bun.serve
+src/        config, auth, Beszel client, store, the public projection, route handlers
+public/     the pages — plain ES modules, no build step
+data/       inventory.json, yabs.json, fx.json — git-ignored, seeded at boot
+scripts/    smoke test, one-off helpers
 ```
+
+`public/` is served by name from an allow-list in `servePage()`, so a new file there has to be added to it.
 
 ## Pages
 
@@ -58,18 +43,10 @@ Nodes arrive by syncing from Beszel: every monitored system gets a row. Hardware
 data/inventory.example.json   tracked — the seed, three demo nodes, full schema
 data/inventory.json           ignored — your fleet; created on first run
 data/yabs.json                ignored — benchmark runs; created on first run
-data/inventory.corrupt-*.json ignored — kept if a write ever produced bad JSON
+data/fx.json                  ignored — reference rates and when they were fetched
 ```
 
-`store.load()` creates the data folder rather than assuming it exists:
-
-| State | What happens |
-|---|---|
-| file missing | `meta` is written from `inventory.example.json`, `nodes` starts empty — a fresh install publishes nothing until it syncs |
-| unparseable | the bytes are kept as `inventory.corrupt-<stamp>.json` and the app refuses to start rather than overwrite them; an empty file is reseeded |
-| present | parsed; unknown node fields are dropped, missing ones defaulted |
-
-`yabs.ensure()` does the same for `data/yabs.json` (`{ "runs": {} }`). Both run at boot, so `bun server.ts` on a fresh clone logs `inventory: 0 node(s)` and the dashboard is ready before you edit anything. In Docker the inventory lives in the `bsp-data` volume at `/data`; `DATA_DIR` points the app at it.
+The inventory and the benchmark file are created at boot, so a fresh clone is ready before you edit anything: a missing file is seeded with `nodes: []`, and a fresh install publishes nothing until it syncs. An unparseable file is kept as `inventory.corrupt-<stamp>.json` and the app refuses to start rather than write over it; an empty file is reseeded. In Docker the volume is mounted at `/data` (`DATA_DIR`).
 
 ## Settings
 
@@ -88,7 +65,7 @@ Title, tagline, theme and the hero wordmark live in the inventory's `meta` block
 
 `logo.wordmark` is the short form the hero banner draws in block letters; when it is blank the banner uses `title`. The title is the long form used by `<title>`, the meta description and the shell prompt.
 
-`PUT /api/admin/settings` validates (title 1–60 chars, tagline ≤ 90, theme must be one of the known ids) and writes `meta` only, never a node.
+`PUT /api/admin/settings` writes `meta` only, never a node.
 
 Pages are rendered server-side with `data-theme`, `data-fx` and `<title>` injected into `index.html`, so the first paint already uses the saved theme.
 
@@ -105,36 +82,29 @@ Four groups are switchable in `/admin/settings`, stored as `meta.public`:
 
 `data/inventory.example.json` ships with `{"pricing": false, "renewals": false}`, so a first run does not publish what its operator pays.
 
-Unpublished data is absent from the payload, not hidden in the client: `publicNode()` nulls those fields, the totals drop the spend and renewal figures, and `/api/yabs/:hash` returns 404. Notes, and nodes marked `hidden` in the console, are never published regardless of these switches.
+## Spend currency
+
+`/admin/settings` decides how the spend tile reads: one figure converted into a base currency, or one figure per currency. Per-node prices always stay in the currency they are billed in, and rates never reach the public page — only the converted figure.
+
+`fetch rates automatically` caches a rate table at `data/fx.json`, pulled at most once a day and refreshed in the background; a failed fetch keeps the last table, and a box that never reached the feed falls back to the table compiled into the binary. Switched off, the table is the one typed in the rates dialog — units of each currency per one base — and nothing leaves the box. `FX=off`, `FX_URL` and `FX_TTL_HOURS` override all of it.
+
+A currency code is accepted when `Intl.supportedValuesOf("currency")` knows it, on the server and in the console. A real currency the table cannot convert is still saved; the tile then shows one figure per currency.
 
 ## Themes
 
-A theme is a block of variables in `public/themes.css` plus one entry in `THEME_FX` in `src/config.ts` (the id and its ambient effect). A theme changes colour and structure; nothing in `style.css` hard-codes a hue, a radius or a border width.
+A theme is a block of variables in `public/themes.css` plus its entry in `THEME_FX` (the id and its ambient effect).
 
-| Theme | Feel | Structure | Background effect |
-|---|---|---|---|
-| `matrix` | green phosphor | square, 1px rules, no shadow, CRT overlay | falling glyphs |
-| `amber` | warm CRT | square-ish, 1px rules | falling glyphs, amber |
-| `ice` | cool blueprint | 9px radius, soft drop shadow, no CRT | drifting radial glow (CSS) |
-| `paper` | printed sheet, light | square, 2px rules, hard offset shadow | none — faint printed grid |
-| `christmas` | evergreen + gold + berry red | 10px radius, soft shadow, garland rule under the masthead | falling snow |
-| `plain-dark` | plain dark, neutral | 6px radius, 1px rules, no CRT, no glow | none |
-| `plain-light` | plain light, neutral | 6px radius, 1px rules, soft 2px shadow, no CRT | none |
+| Theme | Feel |
+|---|---|
+| `matrix` | green phosphor, CRT overlay, falling glyphs (default) |
+| `amber` | warm CRT, falling glyphs |
+| `ice` | cool blueprint, soft shadows, drifting glow |
+| `paper` | printed sheet, light, hard offset shadow |
+| `christmas` | evergreen and gold, garland rule, falling snow |
+| `plain-dark` | neutral dark, no effects |
+| `plain-light` | neutral light, no effects |
 
-What a theme may override:
-
-```css
-/* colour */        --bg --bg-2 --bg-3 --bg-rgb --panel --panel-solid --scrim --tip-bg
-                    --accent-rgb --green --green-deep --up --up-rgb --down --down-rgb
-                    --ink --dim --dimmer --line --line-hot
-                    --amber --red --magenta --cyan --glow
-/* structure */     --radius --line-w --card-shadow --crt-opacity
-                    --well --well-soft --track-bg
-```
-
-`--accent-rgb` is a channel triple such as `61, 255, 158`; `--line`, `--line-hot` and `--glow` derive from it.
-
-`data-fx` on `<html>` names the ambient effect (`rain`, `snow`, or `none`). `theme.js` sets it from the theme entry, and the canvas in `app.js` starts, stops or switches to match.
+A theme may change colour and structure, never layout or wording: nothing in `style.css` hard-codes a hue, a radius or a border width. `data-fx` on `<html>` names its effect (`rain`, `snow`, `none`) and is set at render time, so the first paint already matches.
 
 ## Releasing
 

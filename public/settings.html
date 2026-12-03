@@ -63,6 +63,33 @@
               <label for="set-tagline">tagline</label>
               <input id="set-tagline" type="text" maxlength="90" placeholder="infrastructure field notes" autocomplete="off" spellcheck="false" />
             </div>
+            <div class="field">
+              <label for="set-currency-mode">spend currency</label>
+              <select id="set-currency-mode">
+                <option value="single">one total, converted</option>
+                <option value="split">each currency separately</option>
+              </select>
+            </div>
+            <div class="field" id="fx-base-field">
+              <label for="set-currency-base">total shown in</label>
+              <input id="set-currency-base" maxlength="3" spellcheck="false" autocomplete="off" placeholder="USD" />
+            </div>
+            <div class="field check wide" id="fx-auto-field">
+              <input type="checkbox" id="fx-auto" />
+              <label for="fx-auto">fetch rates automatically</label>
+            </div>
+            <div class="field wide" id="fx-auto-box" hidden>
+              <div class="fxrow">
+                <span class="small dim" id="fx-status">…</span>
+                <button class="btn" type="button" id="fx-refresh">refresh now</button>
+              </div>
+            </div>
+            <div class="field wide" id="fx-manual-box" hidden>
+              <div class="fxrow">
+                <span class="small dim" id="fx-manual-status">…</span>
+                <button class="btn" type="button" id="fx-manual-edit">set rates</button>
+              </div>
+            </div>
             <div class="field wide">
               <label>public page</label>
               <div class="vislist" id="vis-list" role="group" aria-label="what the public page may show"></div>
@@ -199,5 +226,15 @@
     <div class="toast" id="toast"></div>
     <script src="/theme.js"></script>
     <script src="/settings.js" type="module"></script>
+    <dialog id="fx-modal" class="fxmodal">
+      <h2 class="fxmodal-title">conversion rates</h2>
+      <p class="small dim" id="fx-modal-sub">1 USD equals…</p>
+      <div class="fxgrid" id="fx-modal-grid"></div>
+      <p class="small err" id="fx-modal-err"></p>
+      <div class="fxmodal-actions">
+        <button class="btn" type="button" id="fx-modal-cancel">cancel</button>
+        <button class="btn primary" type="button" id="fx-modal-save">apply</button>
+      </div>
+    </dialog>
   </body>
 </html>

@@ -28,7 +28,31 @@ export const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 
 /** the public footer credits the project, never the operator's own hub */
 export const BESZEL_PROJECT_URL = "https://beszel.dev";
-export const DEFAULT_CURRENCY = "INR";
+/** fallback for a node that has no currency of its own, and the default base */
+export const DEFAULT_CURRENCY = "USD";
+
+/** Fallback rates per 1 USD, used until a fetch succeeds. */
+export const FX_URL = env("FX_URL", "https://api.frankfurter.dev/v1/latest?from=USD");
+export const FX_TTL_MS = Number(env("FX_TTL_HOURS", "24")) * 60 * 60 * 1000;
+export const FX_TIMEOUT_MS = 5000;
+export const FX_OFF = env("FX", "").toLowerCase() === "off";
+/** ISO 4217 codes, as known by the runtime. */
+export const CURRENCY_CODES: ReadonlySet<string> = new Set(
+  (Intl as any).supportedValuesOf?.("currency") ?? [],
+);
+
+export const FX_FALLBACK: Record<string, number> = {
+  USD: 1,
+  EUR: 0.92,
+  GBP: 0.77,
+  INR: 93,
+  AUD: 1.51,
+  CAD: 1.43,
+  JPY: 161,
+  SGD: 1.33,
+  CHF: 0.85,
+  AED: 3.67,
+};
 
 /** Palette lives in public/themes.css; the id and its effect are needed
  *  server-side to validate settings and paint the shell before first paint. */
@@ -50,11 +74,7 @@ export const LOGO_MODES: LogoMode[] = ["auto", "custom"];
 export const DEFAULT_LOGO_MODE: LogoMode = "auto";
 export const isLogoMode = (v: unknown): v is LogoMode => LOGO_MODES.includes(v as LogoMode);
 
-/**
- * What the public page is allowed to show. Money and contract dates are opt-in:
- * a fresh install must never publish what its operator pays. Each id is one
- * group of fields, so the settings page is a short list of checkboxes.
- */
+/** What the public page may show; money and dates are opt-in. */
 export type PublicField = "pricing" | "renewals" | "plans" | "benchmarks";
 export const PUBLIC_FIELDS: { id: PublicField; label: string; hint: string }[] = [
   {

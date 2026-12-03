@@ -88,7 +88,7 @@ export async function servePage(path: string) {
   if (path === "/" || path === "/index.html") return serveShell("index.html", true);
   if (path === "/admin" || path === "/admin/") return serveShell("admin.html");
   if (path === "/admin/settings" || path === "/admin/settings/") return serveShell("settings.html");
-  const asset = path.match(/^\/(style|themes|app|admin|ytabs|theme|console|settings|onboard)\.(css|js)$/);
+  const asset = path.match(/^\/(style|themes|app|admin|ytabs|theme|console|settings|onboard|locale)\.(css|js)$/);
   if (asset) return serveAsset(path.slice(1));
   // icons are their own allow-list: browsers ask for these by name, not by extension
   if (/^\/(favicon\.svg|favicon\.ico|favicon-\d+\.png|apple-touch-icon\.png)$/.test(path))
