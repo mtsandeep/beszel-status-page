@@ -318,3 +318,29 @@ export const daysUntil = (iso?: string) => {
   if (Number.isNaN(then)) return null;
   return Math.round((then - Date.now()) / 86_400_000);
 };
+
+const CYCLE_MONTHS = { monthly: 1, quarterly: 3, yearly: 12 } as const;
+
+/** whole months from a YYYY-MM-DD, clamped to the last day of the month it lands in */
+const addMonths = (iso: string, months: number) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  const to = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth() + 1, 0)).getUTCDate();
+  to.setUTCDate(Math.min(d, lastDay));
+  return to.toISOString().slice(0, 10);
+};
+
+/** the end of the current cycle: counted from the renewal date, or from the purchase date when that is all we have */
+export const nextRenewal = (n: Node): string | null => {
+  const anchor = n.renewsOn || n.boughtOn;
+  if (!anchor) return null;
+  const step = CYCLE_MONTHS[n.cycle ?? "monthly"] ?? 1;
+  const now = today();
+  if (anchor >= now) return anchor;
+  const [ay, am] = anchor.split("-").map(Number);
+  const [ty, tm] = now.split("-").map(Number);
+  let k = Math.ceil(((ty - ay) * 12 + (tm - am)) / step);
+  let iso = addMonths(anchor, k * step);
+  while (iso < now) iso = addMonths(anchor, ++k * step);
+  return iso;
+};

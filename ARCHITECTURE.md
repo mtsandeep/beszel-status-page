@@ -37,6 +37,8 @@ scripts/    smoke test, one-off helpers
 
 Nodes arrive by syncing from Beszel: every monitored system gets a row. Hardware without an agent can be added by hand in `data/inventory.json` using the same schema as the synced rows.
 
+A renewal date is derived, never edited by the clock: the cycle is added to `renewsOn`, or to `boughtOn` when no renewal date is set, until the date is today or later — a past date means the service was renewed, not that it is overdue.
+
 ## Data files
 
 ```

@@ -36,6 +36,9 @@ export function ownedFor(boughtOn?: string): string | null {
   return m ? `${y}y ${m}m` : `${y}y`;
 }
 
+/** the current cycle's end, so a past date means "renewed", not "overdue" */
+const daysToRenewal = (n: Node) => store.daysUntil(store.nextRenewal(n) ?? undefined);
+
 export function publicNode(
   node: Node,
   live: beszel.LiveSystem | null,
@@ -82,7 +85,7 @@ export function publicNode(
     price: node.price ?? null,
     currency: node.currency || DEFAULT_CURRENCY,
     cycle: node.cycle || "monthly",
-    daysToRenewal: store.daysUntil(node.renewsOn),
+    daysToRenewal: daysToRenewal(node),
     // summary-level liveness only — Beszel owns the charts
     status: live ? live.status : "unknown",
     cpuPct: live && live.status === "up" ? round1(live.cpu) : null,
@@ -179,7 +182,7 @@ export function buildTotals(
   // in the currency that node is billed in
   const due = show.renewals
     ? visible
-        .map((n) => ({ node: n, days: store.daysUntil(n.renewsOn) }))
+        .map((n) => ({ node: n, days: daysToRenewal(n) }))
         .filter((x): x is { node: Node; days: number } => typeof x.days === "number" && x.days >= 0)
         .sort((a, b) => a.days - b.days)[0]
     : undefined;
