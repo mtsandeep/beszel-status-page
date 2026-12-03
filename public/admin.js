@@ -131,7 +131,7 @@ function renderLink() {
 
   hint.innerHTML = b.ok
     ? (b.systems || []).length === 0
-      ? `<div class="hintbox">Authenticated, but this account can see <b>0 systems</b>. Beszel only returns systems where the user is listed in the system's <code>users</code> field.\n\nFix A: run <code>bun scripts/assign-all.ts &lt;superuser-email&gt; &lt;superuser-password&gt; ${esc("<beszel-user-email>")}</code>\nFix B: set <code>SHARE_ALL_SYSTEMS=true</code> in the hub environment and restart it.</div>`
+      ? `<div class="hintbox">Authenticated, but this account can see <b>0 systems</b>. Beszel only returns systems where the user is listed in the system's <code>users</code> field.\n\nFix A: <code>read -rs BESZEL_SUPERUSER_PASSWORD &amp;&amp; export BESZEL_SUPERUSER_PASSWORD</code> (typed blind, so it stays out of your shell history), then <code>bun scripts/assign-all.ts &lt;superuser-email&gt; ${esc("<beszel-user-email>")}</code>\nFix B: set <code>SHARE_ALL_SYSTEMS=true</code> in the hub environment and restart it.</div>`
       : ""
     : `<div class="hintbox">${esc(b.error || "unknown error")}${b.hint ? `\n\n${esc(b.hint)}` : ""}</div>`;
 }
@@ -458,7 +458,7 @@ function renderNodes() {
   const nodes = STATE.inventory.nodes || [];
   const typed = keepDirty();
   if (!nodes.length) {
-    wrap.innerHTML = `<p class="small dim">no nodes yet — hit “sync from beszel” to pull the systems you already monitor.</p>`;
+    wrap.innerHTML = `<p class="small dim">no nodes yet — hit “sync from beszel” to pull the systems you already monitor. New rows start hidden from the public page.</p>`;
     return;
   }
 
@@ -608,7 +608,10 @@ function renderNodes() {
       return out;
     };
 
-    form.addEventListener("input", () => form.classList.add("dirty"));
+    // only the fields "save" writes raise the flag; notes and benchmarks save through their own buttons
+    form.addEventListener("input", (e) => {
+      if (e.target.closest("[data-key], [data-ov]")) form.classList.add("dirty");
+    });
 
     const specToggle = form.querySelector('[data-act="toggle-specs"]');
     const specPanelEl = form.querySelector(".spec-panel");
@@ -761,7 +764,7 @@ $("#sync-btn").addEventListener("click", async () => {
   const res = await api("/api/admin/sync", { method: "POST" });
   if (res.error) return toast(res.error);
   toast(
-    `synced · ${res.added} new${res.missing?.length ? ` · ${res.missing.length} missing from beszel` : ""} · ${res.total} total`,
+    `synced · ${res.added} new${res.added ? " (hidden from the public page)" : ""}${res.missing?.length ? ` · ${res.missing.length} missing from beszel` : ""} · ${res.total} total`,
   );
   await loadState();
 });

@@ -4,7 +4,7 @@ import * as store from "../store.ts";
 import * as fx from "../fx.ts";
 import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
-import { json } from "../http.ts";
+import { json, safeDecode } from "../http.ts";
 import { BESZEL_PROJECT_URL, DEFAULT_THEME, THEME_FX, isTheme } from "../config.ts";
 import { buildTotals, matchLive, publicNode } from "../view.ts";
 import { mockInventory } from "../mock.ts";
@@ -42,8 +42,9 @@ export async function handlePublic(req: Request, path: string) {
         themeFx: THEME_FX[isTheme(inv.meta.theme) ? inv.meta.theme : DEFAULT_THEME],
         // so the client can drop the tiles and chips instead of rendering "—"
         show,
-        // how the spend tile reads, and what the single figure is expressed in
-        currency: inv.meta.currency,
+        // how the spend tile reads, and what the single figure is expressed in —
+        // the rate table itself stays here (see ARCHITECTURE.md)
+        currency: { mode: inv.meta.currency.mode, base: inv.meta.currency.base },
       },
       mode: snap.mock ? "mock" : snap.ok ? "live" : "degraded",
       authed,
@@ -64,7 +65,7 @@ export async function handlePublic(req: Request, path: string) {
 
   // benchmark reports are addressed by an opaque hash, never the node slug
   if (path.startsWith("/api/yabs/")) {
-    const handle = decodeURIComponent(path.slice("/api/yabs/".length));
+    const handle = safeDecode(path.slice("/api/yabs/".length));
     const inv = await store.load();
     // unpublished benchmarks are not merely unlinked: the handle stops resolving
     if (!inv.meta.public.benchmarks) return json({ error: "not found" }, 404);

@@ -1,20 +1,38 @@
 /**
  * One-shot: give a Beszel user access to every system on the hub.
  *
- *   bun scripts/assign-all.ts <superuser-email> <superuser-password> <user-email>
+ *   read -rs BESZEL_SUPERUSER_PASSWORD && export BESZEL_SUPERUSER_PASSWORD
+ *   bun scripts/assign-all.ts <superuser-email> <user-email>
  *
  * Why this exists: Beszel's `systems` collection only returns rows where the
  * authenticated user is listed in the record's `users` field. A freshly created
  * read-only account therefore sees an empty API — this bulk-assigns it.
  * (Alternative, no script: set SHARE_ALL_SYSTEMS=true on the hub and restart.)
+ *
+ * The superuser password is read from the environment — never passed as an argument,
+ * which would leave it in the shell history and in the process list.
  */
 
-const [suEmail, suPass, targetEmail] = process.argv.slice(2);
+const [suEmail, targetEmail] = process.argv.slice(2);
 const BASE = (process.env.BESZEL_URL || "").replace(/\/+$/, "");
+const suPass = (process.env.BESZEL_SUPERUSER_PASSWORD || "").trim();
+
+const usage = () => {
+  console.error("usage: read -rs BESZEL_SUPERUSER_PASSWORD && export BESZEL_SUPERUSER_PASSWORD");
+  console.error("       bun scripts/assign-all.ts <superuser-email> <user-email>");
+  console.error("       BESZEL_URL must be set (read from .env)");
+};
+
+// more than two arguments means a password passed on the command line: refuse it, without echoing anything
+if (process.argv.length > 4) {
+  console.error("the superuser password is no longer an argument — it would sit in your shell history.");
+  usage();
+  process.exit(1);
+}
 
 if (!suEmail || !suPass || !targetEmail || !BASE) {
-  console.error("usage: bun scripts/assign-all.ts <superuser-email> <superuser-password> <user-email>");
-  console.error("       BESZEL_URL must be set (read from .env)");
+  if (!suPass) console.error("BESZEL_SUPERUSER_PASSWORD is not set in the environment.");
+  usage();
   process.exit(1);
 }
 

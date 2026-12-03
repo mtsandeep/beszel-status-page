@@ -75,8 +75,18 @@ const creds = () => ({
 
 /* --------------------------------------------------------------- generators */
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-const rand = (n, alphabet = ALPHA) =>
-  [...crypto.getRandomValues(new Uint8Array(n))].map((b) => alphabet[b % alphabet.length]).join("");
+// rejection sampling: `byte % length` leans on the front of the alphabet whenever 256 does not
+// divide by it evenly, so bytes past the last whole multiple are drawn again instead
+const rand = (n, alphabet = ALPHA) => {
+  const limit = 256 - (256 % alphabet.length);
+  let out = "";
+  while (out.length < n) {
+    for (const b of crypto.getRandomValues(new Uint8Array(n * 2))) {
+      if (out.length < n && b < limit) out += alphabet[b % alphabet.length];
+    }
+  }
+  return out;
+};
 const LOWER = "abcdefghijkmnopqrstuvwxyz23456789";
 
 const hostOf = (url) => {
@@ -325,9 +335,9 @@ $("#wiz-next-3").addEventListener("click", async () => {
   //   existing, not in .env → .env needs the lines, with *its* existing password
   const inEnv = !res.created && res.email.toLowerCase() === ENV_IDENTITY;
 
-  $("#wiz-env").textContent = `BESZEL_IDENTITY=${res.email}\nBESZEL_PASSWORD=${
-    res.created ? $("#wiz-reader-password").value : inEnv ? "<the password already in your .env>" : "<the password this user already has>"
-  }`;
+  // when the password was not made here, the line holds a placeholder; the note below says which password goes there
+  const password = res.created ? $("#wiz-reader-password").value : "change-me-readonly-password";
+  $("#wiz-env").textContent = `BESZEL_IDENTITY=${res.email}\nBESZEL_PASSWORD=${password}`;
 
   $("#wiz-reload").innerHTML = res.created
     ? "paste into <code>.env</code>, then restart"

@@ -15,22 +15,28 @@ docker run -d --name beszel-status-page -p 4317:4317 \
   -v bsp-data:/data \
   -e BESZEL_URL=https://beszel.example.com \
   -e BESZEL_IDENTITY=beszel-readonly@example.com \
-  -e BESZEL_PASSWORD='the-readonly-password' \
-  -e ADMIN_PASSWORD='the-password-you-want' \
-  -e SESSION_SECRET='any-long-random-string' \
+  -e BESZEL_PASSWORD='change-me-readonly-password' \
+  -e ADMIN_PASSWORD='change-me-admin-password' \
+  -e SESSION_SECRET='change-me-session-secret' \
   mtsandeep/beszel-status-page:latest
 ```
 
+The three secrets are placeholders, and anything that starts with `change-me` counts as unset. `ADMIN_PASSWORD` is required: with a missing or placeholder value the container exits with a message and a suggested password (`docker logs beszel-status-page`). `SESSION_SECRET` is optional — one is generated per run, so a restart logs you out.
+
 Public page at <http://localhost:4317>, console at <http://localhost:4317/admin>. For a permanent install put those values in `.env` with `--env-file .env` instead of `-e`: `-e` values are visible in `docker inspect` and in your shell history.
 
-No Beszel hub yet? Start it with `-e MOCK=1` and no other variables — it runs on a synthetic ten-box fleet so you can see the layout.
+No Beszel hub yet? Start it with just `-e ADMIN_PASSWORD=…` and `-e MOCK=1` — it runs on a synthetic ten-box fleet so you can see the layout.
 
 ## Environment
 
 * `BESZEL_URL` — your Beszel hub's base URL, e.g. `https://beszel.example.com`. Empty means mock mode.
 * `BESZEL_IDENTITY` / `BESZEL_PASSWORD` — a **read-only** Beszel user, not your admin login.
-* `ADMIN_PASSWORD` — password for `/admin`. Default `changeme`, so set it.
-* `SESSION_SECRET` — signs the session cookie. Any long random string; rotating it logs every operator out.
+* `ADMIN_PASSWORD` — password for `/admin`. **Required**: no default. Without a real one the container exits with a message and a suggested password.
+* `SESSION_SECRET` — signs the session cookie. Any long random string; rotating it logs every operator out. Optional: left unset, one is generated per run.
+* `TRUST_PROXY` — `auto` (default), `always` or `never`. `auto` reads `X-Forwarded-For` only when the request came from a private address, i.e. a proxy on the same host or docker network.
+* `CLIENT_IP_HEADER` — a header your proxy fills with the visitor's address when it is not `X-Forwarded-For`, e.g. `cf-connecting-ip`.
+* `COOKIE_SECURE` — `auto` (default), `always` or `never`: when the session cookie is marked `Secure`. `auto` does so whenever the request came over https.
+* A reverse proxy has to pass `Host` through unchanged, or set `X-Forwarded-Host` to the original, because saves in `/admin` are checked against it. nginx rewrites `Host` by default (`proxy_set_header Host $host;` keeps it); Caddy and Traefik pass it through. If this is wrong, every save answers `403` with a message naming both hosts.
 * `PORT` — default `4317`.
 * `DATA_DIR` — default `/data`, which is where the volume mounts.
 * `MOCK=1` — synthetic fleet, for a look without a hub.

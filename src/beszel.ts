@@ -55,6 +55,8 @@ const BASE = (process.env.BESZEL_URL || "").replace(/\/+$/, "");
 const IDENTITY = process.env.BESZEL_IDENTITY || "";
 const PASSWORD = process.env.BESZEL_PASSWORD || "";
 const TTL_MS = 45_000;
+/** a hub that stops answering must not hold every request on it */
+const HUB_TIMEOUT_MS = 10_000;
 
 export const isConfigured = () => process.env.MOCK !== "1" && Boolean(BASE && IDENTITY && PASSWORD);
 export const hubUrl = () => BASE;
@@ -68,6 +70,7 @@ async function login(): Promise<string> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ identity: IDENTITY, password: PASSWORD }),
+    signal: AbortSignal.timeout(HUB_TIMEOUT_MS),
   });
   const body: any = await res.json().catch(() => ({}));
 
@@ -90,19 +93,25 @@ async function login(): Promise<string> {
 
 export class BeszelError extends Error {
   hint?: string;
-  constructor(message: string, hint?: string) {
+  /** the hub's HTTP status, when it answered at all */
+  status?: number;
+  /** nothing answered: wrong address, hub down, or no network */
+  unreachable?: boolean;
+  constructor(message: string, hint?: string, extra: { status?: number; unreachable?: boolean } = {}) {
     super(message);
     this.hint = hint;
+    this.status = extra.status;
+    this.unreachable = extra.unreachable;
   }
 }
 
 async function api(path: string): Promise<any> {
   if (!token || Date.now() - tokenAt > 20 * 60_000) token = await login();
 
-  let res = await fetch(`${BASE}${path}`, { headers: { authorization: token } });
+  let res = await fetch(`${BASE}${path}`, { headers: { authorization: token }, signal: AbortSignal.timeout(HUB_TIMEOUT_MS) });
   if (res.status === 401) {
     token = await login();
-    res = await fetch(`${BASE}${path}`, { headers: { authorization: token } });
+    res = await fetch(`${BASE}${path}`, { headers: { authorization: token }, signal: AbortSignal.timeout(HUB_TIMEOUT_MS) });
   }
   if (!res.ok) {
     const body: any = await res.json().catch(() => ({}));
@@ -170,9 +179,8 @@ export function mapSystem(rec: any, detail: any | null, stat: any | null): LiveS
   };
 }
 
-export async function snapshot(force = false): Promise<Snapshot> {
-  if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.snap;
-
+/** read the hub and replace the cache */
+async function refresh(): Promise<Snapshot> {
   if (!isConfigured()) {
     const snap: Snapshot = { ok: true, mock: true, at: new Date().toISOString(), systems: mockSystems() };
     cache = { at: Date.now(), snap };
@@ -213,13 +221,27 @@ export async function snapshot(force = false): Promise<Snapshot> {
       ok: false,
       mock: false,
       at: new Date().toISOString(),
-      error: err?.message || "Beszel unreachable",
+      error: err?.name === "TimeoutError" ? `Beszel did not answer within ${HUB_TIMEOUT_MS / 1000}s` : err?.message || "Beszel unreachable",
       hint: err?.hint,
       systems: [],
     };
     cache = { at: Date.now() - TTL_MS + 15_000, snap }; // retry sooner than a good snapshot
     return snap;
   }
+}
+
+/** one refresh at a time: every caller that finds the cache stale waits on the same promise,
+ *  so a burst of requests costs one round of hub calls instead of one each */
+let inflight: Promise<Snapshot> | null = null;
+
+export async function snapshot(force = false): Promise<Snapshot> {
+  if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.snap;
+  if (!force && inflight) return inflight;
+  const run = refresh().finally(() => {
+    if (inflight === run) inflight = null;
+  });
+  inflight = run;
+  return run;
 }
 
 /** Probe used by the admin "test connection" button. */

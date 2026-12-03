@@ -120,7 +120,7 @@ body {
   z-index: 3;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 40px 24px 80px;
+  padding: 40px 24px 40px;
 }
 
 /* ------------------------------------------------------------------ hero */
@@ -180,6 +180,8 @@ body {
   letter-spacing: 0.04em;
 }
 .tagline b { color: var(--ink); font-weight: 500; }
+/* the tagline is filled in by the server; an empty one takes no space */
+.tagline:empty { display: none; }
 
 /* --------------------------------------------------------------- readout */
 
@@ -340,6 +342,32 @@ body {
 }
 .dots { animation: blink 1.2s steps(1) infinite; }
 
+/* an empty fleet: the rack is drawn with the page's own characters, so every theme recolours it */
+.empty { grid-column: 1 / -1; text-align: center; padding: 46px 4px 70px; }
+.empty-art {
+  display: inline-block;
+  margin: 0 0 24px;
+  font: inherit;
+  font-size: 15px;
+  /* tight rows: the bays read as slots and the frame's sides as lines, not as dashes */
+  line-height: 1.16;
+  letter-spacing: 0;
+  text-align: left;
+  /* the page's dim shade, not its faintest: in three themes that one is too pale to draw with */
+  color: var(--dim);
+}
+/* the power light: the one thing moving on an otherwise idle page */
+.empty-led { color: var(--amber); animation: pulse 2.6s ease-in-out infinite; }
+.empty-fact,
+.empty-note {
+  margin: 0 auto;
+  max-width: 56ch;
+  font-size: 13px;
+}
+.empty-fact { color: var(--ink); font-size: 14px; }
+.empty-note { margin-top: 6px; color: var(--dim); }
+.empty-note a { color: var(--green); }
+
 .card {
   position: relative;
   border: var(--line-w) solid var(--line);
@@ -425,6 +453,8 @@ body {
 .spec { display: contents; }
 .specs dt { color: var(--dimmer); letter-spacing: 0.08em; }
 .spec-ico { display: none; width: 11px; height: 11px; flex: none; }
+/* grid view has no glyph column, but the OS mark is worth showing there too: it rides inside the value */
+.os-inline { display: inline-block; width: 11px; height: 11px; vertical-align: -1.5px; margin-right: 4px; color: var(--dim); }
 /* the cpu value carries a tip; the anchor is an inline span, since a <dd> stretches past the text */
 .spec-tip { cursor: help; }
 .spec-tip:hover { color: var(--ink); }
@@ -611,6 +641,8 @@ body {
 }
 .grid.list .specs dd { color: var(--dim); font-size: 11px; }
 .grid.list .spec-tip { display: inline; }
+/* list view already leads with the glyph */
+.grid.list .os-inline { display: none; }
 .grid.list .spec:first-child dd { color: var(--ink); }
 .grid.list .meters {
   grid-area: meters;

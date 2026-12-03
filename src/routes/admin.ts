@@ -4,8 +4,8 @@ import * as provision from "../provision.ts";
 import * as store from "../store.ts";
 import * as fx from "../fx.ts";
 import * as yabs from "../yabs.ts";
-import { isAdmin } from "../auth.ts";
-import { json } from "../http.ts";
+import { NO_CONTEXT, crossSiteWrite, isAdmin, type Ctx } from "../auth.ts";
+import { json, readJson, safeDecode } from "../http.ts";
 import {
   CURRENCY_CODES,
   DEFAULT_CURRENCY,
@@ -28,9 +28,23 @@ const brief = (r: yabs.YabsRun) => ({ id: r.id, at: r.at });
 /** YYYY-MM-DD, local clock — used to stamp edited notes */
 const today = () => new Date().toISOString().slice(0, 10);
 
-export async function handleAdmin(req: Request, path: string) {
+/** Operator console API — every route requires a session cookie. Writes to the inventory and
+ *  the benchmark store wait in line, so two of them never overwrite each other. */
+export function handleAdmin(req: Request, path: string, ctx: Ctx = NO_CONTEXT) {
   if (!path.startsWith("/api/admin")) return null;
+  const writes = req.method !== "GET" && !/\/(fx|probe|beszel)(\/|$)/.test(path);
+  return writes ? store.exclusive(() => handleAdminWrite(req, path, ctx)) : handleAdminWrite(req, path, ctx);
+}
+
+async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
   if (!isAdmin(req)) return json({ error: "unauthorised" }, 401);
+  // the cookie alone is not enough on a write: the request has to come from this origin too
+  const foreign = crossSiteWrite(req, ctx.peer);
+  if (foreign)
+    return json(
+      { error: `Cross-site request refused — ${foreign}. A reverse proxy in front has to pass Host through, or set X-Forwarded-Host.` },
+      403,
+    );
 
   const inv = await store.load();
   // the rate cache holds the currencies this fleet bills in, plus the base
@@ -78,7 +92,7 @@ export async function handleAdmin(req: Request, path: string) {
       });
     }
     if (req.method === "PUT") {
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = await readJson(req);
       const title = String(body.title ?? "").trim();
       const tagline = String(body.tagline ?? "").trim();
       const theme = String(body.theme ?? "").trim();
@@ -173,7 +187,7 @@ export async function handleAdmin(req: Request, path: string) {
 
   // the block-letter font lives server-side; the client asks for a preview
   if (path === "/api/admin/logo" && req.method === "POST") {
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = await readJson(req);
     const mode = String(body.mode ?? "auto").trim();
     const custom = String(body.custom ?? "").replace(/\r\n?/g, "\n");
     const title = String(body.title ?? inv.meta.title);
@@ -185,7 +199,7 @@ export async function handleAdmin(req: Request, path: string) {
 
   // the art panel has its own save
   if (path === "/api/admin/logo" && req.method === "PUT") {
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = await readJson(req);
     const mode = String(body.mode ?? "").trim();
     const custom = String(body.custom ?? "").replace(/\r\n?/g, "\n");
     const wordmark = String(body.wordmark ?? inv.meta.logo.wordmark).trim();
@@ -278,8 +292,9 @@ export async function handleAdmin(req: Request, path: string) {
       let slug = base;
       for (let i = 2; taken.has(slug); i++) slug = `${base.slice(0, 45)}-${i}`;
       taken.add(slug);
+      // a new row starts hidden: the operator decides what the public page shows
       inv.nodes.push(
-        store.normalize({ id: s.id, label: s.name, slug, ...specsFrom(s.details), syncedAt: snap.at }),
+        store.normalize({ id: s.id, label: s.name, slug, hidden: true, ...specsFrom(s.details), syncedAt: snap.at }),
       );
       added++;
     }
@@ -294,12 +309,12 @@ export async function handleAdmin(req: Request, path: string) {
   // ---- benchmark runs for one node: list, add, delete
   const yabsMatch = path.match(/^\/api\/admin\/node\/([^/]+)\/yabs(?:\/([^/]+))?$/);
   if (yabsMatch) {
-    const nodeSlug = decodeURIComponent(yabsMatch[1]);
-    const runId = yabsMatch[2] ? decodeURIComponent(yabsMatch[2]) : null;
+    const nodeSlug = safeDecode(yabsMatch[1]);
+    const runId = yabsMatch[2] ? safeDecode(yabsMatch[2]) : null;
     if (!inv.nodes.some((n) => n.slug === nodeSlug)) return json({ error: "no such node" }, 404);
 
     if (req.method === "PUT" && !runId) {
-      const body: any = await req.json().catch(() => ({}));
+      const body = await readJson<Record<string, any>>(req);
       try {
         const runs = await yabs.addRun(nodeSlug, String(body.raw || ""), body.at || undefined);
         return json({ ok: true, runs: runs.map(brief) });
@@ -317,11 +332,11 @@ export async function handleAdmin(req: Request, path: string) {
 
   // ---- one inventory row
   if (path.startsWith("/api/admin/node/")) {
-    const slug = decodeURIComponent(path.replace("/api/admin/node/", ""));
+    const slug = safeDecode(path.replace("/api/admin/node/", ""));
     const idx = inv.nodes.findIndex((n) => n.slug === slug);
 
     if (req.method === "PUT") {
-      const body: any = await req.json().catch(() => ({}));
+      const body = await readJson<Record<string, any>>(req);
       if (body.currency !== undefined) {
         const raw = String(body.currency ?? "").trim();
         if (raw) {
@@ -382,7 +397,7 @@ export async function handleAdmin(req: Request, path: string) {
   }
 
   if (path === "/api/admin/meta" && req.method === "PUT") {
-    const body: any = await req.json().catch(() => ({}));
+    const body = await readJson<Record<string, any>>(req);
     inv.meta = {
       ...inv.meta,
       title: String(body.title ?? inv.meta.title),
@@ -395,7 +410,7 @@ export async function handleAdmin(req: Request, path: string) {
   // ------------------------------------------------------ beszel onboarding
   // optional: the same steps can be done by hand in the hub's PocketBase panel; superuser credentials arrive per request and are never stored
   if (path.startsWith("/api/admin/beszel/") && req.method === "POST") {
-    const body: any = await req.json().catch(() => ({}));
+    const body = await readJson<Record<string, any>>(req);
     if (!beszel.hubUrl()) return json({ error: "BESZEL_URL is not set — point it at your hub first" }, 400);
     const creds = { identity: String(body.identity || ""), password: String(body.password || "") };
 

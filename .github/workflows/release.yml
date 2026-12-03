@@ -30,13 +30,13 @@ jobs:
 
       - name: smoke test
         run: |
-          MOCK=1 PORT=4317 bun server.ts &
+          MOCK=1 PORT=4317 ADMIN_PASSWORD='ci-only-smoke-password' SESSION_SECRET='ci-only-smoke-secret' bun server.ts &
           for i in $(seq 1 30); do
             curl -sf http://localhost:4317/api/health >/dev/null && break
             sleep 1
           done
           curl -sf http://localhost:4317/api/health
-          SMOKE_BASE=http://localhost:4317 bun scripts/smoke.ts
+          ADMIN_PASSWORD='ci-only-smoke-password' SMOKE_BASE=http://localhost:4317 bun scripts/smoke.ts
 
   build:
     needs: test
@@ -107,10 +107,12 @@ jobs:
       - name: github release
         env:
           GH_TOKEN: ${{ github.token }}
+          # the tag name reaches the shell as a variable, never spliced into the script itself
+          TAG: ${{ github.ref_name }}
         run: |
           # a release may already exist (created by hand for this tag); do not fail on it
-          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
-            echo "release ${{ github.ref_name }} already exists"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists"
           else
-            gh release create "${{ github.ref_name }}" --generate-notes --verify-tag
+            gh release create "$TAG" --generate-notes --verify-tag
           fi

@@ -35,9 +35,19 @@ scripts/    smoke test, one-off helpers
 | `/admin` | operator | login gate, fleet forms, notes, renewals, YABS runs |
 | `/admin/settings` | operator | title, tagline, theme, hero wordmark, beszel access |
 
-Nodes arrive by syncing from Beszel: every monitored system gets a row. Hardware without an agent can be added by hand in `data/inventory.json` using the same schema as the synced rows.
+Nodes arrive by syncing from Beszel: every monitored system gets a row, hidden from the public page until the operator unticks “hide from public page” in the console. Hardware without an agent can be added by hand in `data/inventory.json` using the same schema as the synced rows.
 
 A renewal date is derived, never edited by the clock: the cycle is added to `renewsOn`, or to `boughtOn` when no renewal date is set, until the date is today or later — a past date means the service was renewed, not that it is overdue.
+
+## Secrets and placeholders
+
+`ADMIN_PASSWORD` is the one required setting: the app refuses to start without a real one, and prints a suggestion. `SESSION_SECRET` is optional — a missing one is generated per run, so a restart logs the operator out.
+
+Example secrets — in these docs and on the landing page — are written `change-me-<what>`, and the app treats any value that starts with `change-me` as not set. New examples follow the same pattern.
+
+The console is one password, checked with a per-address throttle (`src/auth.ts`). Behind a reverse proxy the visitor's address comes from the last `X-Forwarded-For` hop, and only when the request arrived from a private address — a proxy on the same host or in the same docker network. A client that reaches the app directly is known by its socket address, and any forwarding header it sends is ignored. `TRUST_PROXY`, `CLIENT_IP_HEADER` and `COOKIE_SECURE` adjust this; `DOCKERHUB.md` lists them.
+
+A write to the console is also checked against `Origin`: a request whose `Origin` names another site is refused, so no other page can drive the console with the operator's cookie. The host it is held against is `Host` — or `X-Forwarded-Host`, when a trusted proxy says the browser asked for something else.
 
 ## Data files
 
@@ -48,7 +58,7 @@ data/yabs.json                ignored — benchmark runs; created on first run
 data/fx.json                  ignored — reference rates and when they were fetched
 ```
 
-The inventory and the benchmark file are created at boot, so a fresh clone is ready before you edit anything: a missing file is seeded with `nodes: []`, and a fresh install publishes nothing until it syncs. An unparseable file is kept as `inventory.corrupt-<stamp>.json` and the app refuses to start rather than write over it; an empty file is reseeded. In Docker the volume is mounted at `/data` (`DATA_DIR`).
+The inventory and the benchmark file are created at boot, so a fresh clone is ready before you edit anything: a missing file is seeded with `nodes: []`, so a fresh install's public page stays empty until rows are made public. An unparseable file is kept as `inventory.corrupt-<stamp>.json` and the app refuses to start rather than write over it; an empty file is reseeded. In Docker the volume is mounted at `/data` (`DATA_DIR`).
 
 ## Settings
 
@@ -82,7 +92,9 @@ Four groups are switchable in `/admin/settings`, stored as `meta.public`:
 | `plans` | provider, plan and location line on each card | on |
 | `benchmarks` | public YABS reports, addressed by hash | on |
 
-`data/inventory.example.json` ships with `{"pricing": false, "renewals": false}`, so a first run does not publish what its operator pays.
+`data/inventory.example.json` ships with `{"pricing": false, "renewals": false}`, so a first run does not publish what its operator pays. A group that an inventory file does not mention counts as off: only an explicit `true` publishes.
+
+The operating system is published as a family — a glyph and a name, `Debian` rather than `Debian GNU/Linux 13`. `src/os.ts` maps the hub's string to the family; the full string is only sent to a logged-in operator.
 
 ## Spend currency
 

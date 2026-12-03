@@ -254,6 +254,10 @@ pre .k { color: var(--accent); }
 .copy:hover { color: var(--accent); border-color: var(--accent); }
 .copy.done { color: var(--accent); border-color: var(--accent); }
 
+/* the blocks that hold secrets carry two buttons: generate sits under copy, in the corner the
+text already keeps clear, so the text needs no extra room */
+.copy.gen { top: 34px; }
+
 /* ----------------------------------------------------------------- footer */
 footer { padding: 44px 0 60px; }
 .foot-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; font-size: 12px; }

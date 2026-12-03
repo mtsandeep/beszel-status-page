@@ -2,6 +2,7 @@
  * Deployment configuration, read from the environment once at startup.
  * Empty BESZEL_URL means mock mode; see src/beszel.ts.
  */
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
 const env = (key: string, fallback = "") => (process.env[key] ?? fallback).trim();
@@ -15,16 +16,87 @@ export const DATA_DIR = env("DATA_DIR") || join(ROOT_DIR, "data");
 /** the shipped sample, kept beside the code: a fresh volume is seeded from it */
 export const EXAMPLE_FILE = join(ROOT_DIR, "data", "inventory.example.json");
 
-/** password for /admin — `changeme` is a placeholder, never a real default */
-export const ADMIN_PASSWORD = env("ADMIN_PASSWORD", "changeme");
-/** signs the session cookie; rotating it logs every operator out */
-export const SESSION_SECRET = env("SESSION_SECRET", "dev-secret-change-me");
+/* ------------------------------------------------------------- credentials */
+
+/** Placeholders that older versions of the docs shipped. They still count as not set, so a value
+ *  copied from an old README is never mistaken for a real secret. */
+const LEGACY_PLACEHOLDERS = new Set([
+  "changeme",
+  "dev-secret-change-me",
+  "long-random-string",
+  "any-long-random-string",
+  "the-password-you-want",
+  "the-readonly-password",
+  "your-beszel-readonly-password",
+]);
+
+/** true for an empty value or a placeholder: something the operator still has to replace.
+ *  Example secrets are written `change-me-<what>`, so that prefix is the test. */
+export function isPlaceholder(value: unknown) {
+  const v = String(value ?? "").trim().toLowerCase();
+  return !v || /^change[-_ ]?me/.test(v) || LEGACY_PLACEHOLDERS.has(v);
+}
+
+// no 0, O, l or I: what gets read back off a screen or a log stays unambiguous
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+/** unbiased: a byte past the last whole multiple of the alphabet's length is dropped, not wrapped */
+function randomChars(length: number) {
+  const limit = 256 - (256 % ALPHABET.length);
+  let out = "";
+  while (out.length < length) {
+    for (const byte of randomBytes(length * 2)) {
+      if (out.length < length && byte < limit) out += ALPHABET[byte % ALPHABET.length];
+    }
+  }
+  return out;
+}
+
+/** password for /admin — required; startupProblem() stops the boot on a missing or placeholder value */
+export const ADMIN_PASSWORD = env("ADMIN_PASSWORD");
+/** a ready-to-paste console password, for the startup message */
+export const suggestPassword = () => randomChars(20);
+
+const sessionSecret = env("SESSION_SECRET");
+/** signs the session cookie; rotating it logs every operator out. A missing or placeholder
+ *  value gets a random secret for this run: nothing publicly known is ever the default. */
+export const SESSION_SECRET = isPlaceholder(sessionSecret) ? randomBytes(32).toString("hex") : sessionSecret;
+/** true when the secret was made for this run, i.e. a restart logs the operator out */
+export const SESSION_SECRET_GENERATED = isPlaceholder(sessionSecret);
+
 export const SESSION_COOKIE = "bsp_session";
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+/** Why the app cannot start, or null. The one hard requirement is a real console password:
+ *  nothing listens until it is set, so there is no default password to try. */
+export function startupProblem(): string | null {
+  if (!isPlaceholder(ADMIN_PASSWORD)) return null;
+  return [
+    `! ADMIN_PASSWORD ${ADMIN_PASSWORD ? "is still a placeholder" : "is not set"} — it protects the console, so the app will not start without a real one.`,
+    "  pick a password and put it in .env (or pass it with -e), for example:",
+    `    ADMIN_PASSWORD='${suggestPassword()}'`,
+  ].join("\n");
+}
+
+/** printed at startup about this run's secrets; never the values themselves */
+export function logSecretNotes() {
+  if (SESSION_SECRET_GENERATED)
+    console.warn("! SESSION_SECRET is not set — generated for this run only, so a restart logs the operator out. Set it in .env to keep sessions.");
+}
 
 /** brute-force guard on /api/login */
 export const LOGIN_MAX_ATTEMPTS = 8;
 export const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+
+/* ----------------------------------------------------------- reverse proxy */
+
+/** `auto`: forwarding headers are read only when the request came from a private or loopback
+ *  address — a proxy on the same host or in the same docker network. `always` / `never` override. */
+export const TRUST_PROXY = env("TRUST_PROXY", "auto").toLowerCase();
+/** a header your proxy fills with the visitor's address, when it is not X-Forwarded-For (e.g. cf-connecting-ip) */
+export const CLIENT_IP_HEADER = env("CLIENT_IP_HEADER").toLowerCase();
+/** when the session cookie is marked Secure: `auto` (whenever the request came over https), `always` or `never` */
+export const COOKIE_SECURE = env("COOKIE_SECURE", "auto").toLowerCase();
 
 /** the public footer credits the project, never the operator's own hub */
 export const BESZEL_PROJECT_URL = "https://beszel.dev";
@@ -100,21 +172,9 @@ export const PUBLIC_FIELDS: { id: PublicField; label: string; hint: string }[] =
 ];
 export type PublicMap = Record<PublicField, boolean>;
 export const PUBLIC_IDS = PUBLIC_FIELDS.map((f) => f.id);
-/** an inventory written before this setting existed publishes everything */
-export const PUBLIC_ALL: PublicMap = { pricing: true, renewals: true, plans: true, benchmarks: true };
-/** what the shipped example (and so a fresh clone) starts with */
+/** what the shipped example (and so a fresh clone) starts with; a file that does not say counts as off */
 export const PUBLIC_SAFE: PublicMap = { pricing: false, renewals: false, plans: true, benchmarks: true };
 export const isPublicField = (v: unknown): v is PublicField => PUBLIC_IDS.includes(v as PublicField);
 
 export const DEFAULT_THEME: ThemeId = "plain-dark";
 export const isTheme = (v: unknown): v is ThemeId => THEMES.includes(v as ThemeId);
-
-const DEFAULTS = new Set(["changeme", "dev-secret-change-me"]);
-
-/** Loud one-time warning when the app is running on placeholder secrets. */
-export function warnAboutInsecureDefaults() {
-  const warnings: string[] = [];
-  if (DEFAULTS.has(ADMIN_PASSWORD)) warnings.push("ADMIN_PASSWORD is still the placeholder — set it in .env");
-  if (DEFAULTS.has(SESSION_SECRET)) warnings.push("SESSION_SECRET is still the placeholder — set it in .env");
-  for (const w of warnings) console.warn(`! ${w}`);
-}

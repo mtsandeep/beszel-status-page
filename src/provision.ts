@@ -18,13 +18,22 @@ async function call(path: string, init: RequestInit = {}, token?: string): Promi
   const headers: Record<string, string> = { "content-type": "application/json", ...(init.headers as any) };
   if (token) headers.authorization = token;
 
-  const res = await fetch(`${base()}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    // a hub that never answers must not leave the wizard's button dead
+    res = await fetch(`${base()}${path}`, { ...init, headers, signal: init.signal || AbortSignal.timeout(10_000) });
+  } catch {
+    throw new BeszelError(`no answer from ${base()}`, undefined, { unreachable: true });
+  }
   const body: any = await res.json().catch(() => ({}));
   if (!res.ok) {
     const fields = body?.data && typeof body.data === "object" ? Object.values(body.data) : [];
     const detail = fields.map((f: any) => f?.message).filter(Boolean).join("; ");
+    // what the hub said comes first; which request it was is kept as the hint, for when that matters
     throw new BeszelError(
-      `hub rejected ${init.method || "GET"} ${path.split("?")[0]} (HTTP ${res.status}): ${detail || body?.message || "unknown"}`,
+      `beszel refused the request (HTTP ${res.status}): ${detail || body?.message || "no reason given"}`,
+      `${init.method || "GET"} ${path.split("?")[0]}`,
+      { status: res.status },
     );
   }
   return body;
@@ -39,12 +48,32 @@ export async function superuserToken({ identity, password }: Creds): Promise<str
     });
     return body.token as string;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new BeszelError(
-      `not a beszel hub superuser (${msg})`,
-      "Either `docker exec <hub> /beszel superuser upsert you@example.com '<password>'`, or restart the hub with USER_EMAIL and USER_PASSWORD set — then your normal hub login is the superuser too.",
-    );
+    throw loginFailure(err);
   }
+}
+
+/** The login step's failure in the operator's words. Three different causes, three different
+ *  fixes: a hub that cannot be reached, an address that is not a hub, and a login that is not a
+ *  superuser (which is also what a mistyped password looks like from here). */
+function loginFailure(err: unknown): BeszelError {
+  const hub = base();
+  if (err instanceof BeszelError && err.unreachable)
+    return new BeszelError(
+      `can't reach the beszel hub at ${hub}.`,
+      "check BESZEL_URL in .env — the hub's own address, like https://beszel.example.com — and that the hub is running.",
+    );
+  const status = err instanceof BeszelError ? err.status : undefined;
+  if (status === 404)
+    return new BeszelError(
+      `${hub} doesn't answer like a beszel hub.`,
+      "check BESZEL_URL in .env — it should point at the hub itself. a very old hub may need updating first.",
+    );
+  if (status === 400 || status === 401)
+    return new BeszelError(
+      "that isn't a superuser login — or the password is mistyped. this step needs the hub's own admin account, because only that one can create users and share systems.",
+      "if the hub was set up with USER_EMAIL and USER_PASSWORD, that login is the superuser. otherwise create one on the hub's server and use it here: docker exec <hub> /beszel superuser upsert you@example.com '<password>' — with the hub's container name in place of <hub>.",
+    );
+  return err instanceof BeszelError ? err : new BeszelError(String(err));
 }
 
 export async function listUsers(token: string): Promise<HubUser[]> {

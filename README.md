@@ -28,15 +28,17 @@ docker run -d --name beszel-status-page -p 4317:4317 \
   -v bsp-data:/data \
   -e BESZEL_URL=https://beszel.example.com \
   -e BESZEL_IDENTITY=beszel-readonly@example.com \
-  -e BESZEL_PASSWORD='the-readonly-password' \
-  -e ADMIN_PASSWORD='the-password-you-want' \
-  -e SESSION_SECRET='any-long-random-string' \
+  -e BESZEL_PASSWORD='change-me-readonly-password' \
+  -e ADMIN_PASSWORD='change-me-admin-password' \
+  -e SESSION_SECRET='change-me-session-secret' \
   mtsandeep/beszel-status-page:latest
 ```
 
+The three secrets are placeholders, and anything that starts with `change-me` counts as unset. `ADMIN_PASSWORD` is **required** — the app refuses to start without a real one and prints a suggestion — and `SESSION_SECRET` is optional: left unset, one is generated per run, so a restart logs you out.
+
 Quote the values, and move them into `.env` with `--env-file .env` for anything long-lived: `-e` values are visible in `docker inspect` and in your shell history. The same values work in `compose.yaml`, which uses `env_file: .env` and `docker compose up -d`.
 
-Without Docker: `cp .env.example .env`, then `bun server.ts` (Bun 1.1+, no dependencies, no build step) on <http://localhost:4317>. `bun scripts/smoke.ts` walks every endpoint end to end while the server is running.
+Without Docker: `cp .env.example .env`, set `ADMIN_PASSWORD`, then `bun server.ts` (Bun 1.1+, no dependencies, no build step) on <http://localhost:4317>. `bun scripts/smoke.ts` walks every endpoint end to end while the server is running; it needs the same `ADMIN_PASSWORD` in your environment.
 
 ## Connecting Beszel
 

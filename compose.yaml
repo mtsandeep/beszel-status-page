@@ -4,8 +4,9 @@ services:
     image: beszel-status-page:latest
     restart: unless-stopped
     env_file:
+      # required: without .env there is no ADMIN_PASSWORD, and the app will not start
       - path: .env
-        required: false
+        required: true
     environment:
       # keep 4317 inside the container; change the host side below
       PORT: 4317

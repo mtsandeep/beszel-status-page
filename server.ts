@@ -6,33 +6,50 @@
 import * as beszel from "./src/beszel.ts";
 import * as store from "./src/store.ts";
 import * as yabs from "./src/yabs.ts";
-import { DATA_DIR, PORT, warnAboutInsecureDefaults } from "./src/config.ts";
+import { DATA_DIR, PORT, logSecretNotes, startupProblem } from "./src/config.ts";
 import { join, relative } from "node:path";
-import { json, servePage } from "./src/http.ts";
+import { HttpError, MAX_BODY, json, servePage } from "./src/http.ts";
+import { requestContext } from "./src/auth.ts";
 import { handlePublic } from "./src/routes/public.ts";
 import { handleAuth } from "./src/routes/auth.ts";
 import { handleAdmin } from "./src/routes/admin.ts";
+
+// a missing or placeholder console password stops the boot before anything listens
+const problem = startupProblem();
+if (problem) {
+  console.error(problem);
+  process.exit(1);
+}
+logSecretNotes();
 
 const API_ROUTES = [handlePublic, handleAuth, handleAdmin];
 
 const server = Bun.serve({
   port: PORT,
+  // turns away a body with a declared length; readJson() counts the rest as it arrives
+  maxRequestBodySize: MAX_BODY,
   async fetch(req) {
     const { pathname } = new URL(req.url);
+    // who the request came from, as far as this process can tell
+    const ctx = requestContext(req, server.requestIP(req));
 
     if (pathname.startsWith("/api/")) {
       for (const route of API_ROUTES) {
-        const res = await route(req, pathname);
+        const res = await route(req, pathname, ctx);
         if (res) return res;
       }
       return json({ error: "not found" }, 404);
     }
 
-    return servePage(pathname);
+    return servePage(req, pathname, ctx.peer);
+  },
+  // an exception anywhere above becomes a plain 500: no stack, no paths, the same shape as every other error
+  error(err) {
+    if (err instanceof HttpError) return json({ error: err.message }, err.status);
+    console.error("! unhandled error:", err);
+    return json({ error: "internal error" }, 500);
   },
 });
-
-warnAboutInsecureDefaults();
 
 // create the data files before the first request, so a fresh clone has them on disk
 const inventory = await store.load();

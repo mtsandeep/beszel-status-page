@@ -6,8 +6,9 @@
 import * as beszel from "./beszel.ts";
 import * as store from "./store.ts";
 import * as yabs from "./yabs.ts";
+import { osFamily } from "./os.ts";
 import { convert } from "./fx.ts";
-import { DEFAULT_CURRENCY, PUBLIC_ALL, type PublicMap } from "./config.ts";
+import { DEFAULT_CURRENCY, PUBLIC_SAFE, type PublicMap } from "./config.ts";
 import { fmtMem, round1, vcpuOf, gbOf } from "./format.ts";
 import type { Node } from "./store.ts";
 
@@ -78,7 +79,7 @@ export function publicNode(
   hub: string,
   authed: boolean,
   yabsCount = 0,
-  show: PublicMap = PUBLIC_ALL,
+  show: PublicMap = PUBLIC_SAFE,
 ) {
   const d = live?.details;
 
@@ -92,12 +93,16 @@ export function publicNode(
     disks.length > 0 ? disks.map((f) => sizeLabel(f.totalGB)).join(" | ") : null;
   // override → last synced cache → live hub
   const ov = node.overrides || {};
+  // visitors get the family ("Debian"), never the version; the full string is operator-only
+  const osFull = ov.os || node.os || d?.osName || null;
+  const os = osFull ? osFamily(osFull) : null;
   const out: Record<string, unknown> = {
     label: node.label,
     provider: node.provider || null,
     plan: node.plan || null,
     location: node.location || null,
-    os: ov.os || node.os || d?.osName || null,
+    osFamily: os?.family ?? null,
+    os: os ? (authed ? osFull : os.name) : null,
     cpu: ov.cpu || node.cpu || (d?.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : null),
     ram: ov.ram || node.ram || (d?.memoryBytes ? fmtMem(d.memoryBytes) : null),
     disk: ov.disk || node.disk || liveDisk,
@@ -164,7 +169,7 @@ export type MoneyRoll = { mode: "single" | "split"; base: string; rates: Record<
 export function buildTotals(
   visible: Node[],
   live: beszel.LiveSystem[],
-  show: PublicMap = PUBLIC_ALL,
+  show: PublicMap = PUBLIC_SAFE,
   money: MoneyRoll = { mode: "split", base: DEFAULT_CURRENCY, rates: null },
 ) {
   const currencies: Record<string, number> = {};

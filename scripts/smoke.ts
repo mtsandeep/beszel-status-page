@@ -1,25 +1,55 @@
 
+import { connect } from "node:net";
+
+// The console password of the instance under test. Never a default: a test must not be able to
+// log in to someone's real instance by accident. Same value the server was started with.
+const PASSWORD = process.env.ADMIN_PASSWORD || "";
+if (!PASSWORD) {
+  console.error("ADMIN_PASSWORD must be set — the console password of the instance under test.");
+  process.exit(2);
+}
+
 const BASE = process.env.SMOKE_BASE || "http://localhost:4317";
 let cookie = "";
 const call = async (p: string, init: any = {}) => {
-  const r = await fetch(BASE + p, { ...init, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) } });
+  const r = await fetch(BASE + p, { ...init, headers: { "content-type": "application/json", ...(init.headers || {}), ...(cookie ? { cookie } : {}) } });
   const s = r.headers.get("set-cookie"); if (s) cookie = s.split(";")[0];
   const t = await r.text(); let j: any; try { j = JSON.parse(t); } catch { j = t; }
   return { status: r.status, j };
 };
 const out: string[] = [];
 const ok = (k: string, v: any) => out.push(`${k.padEnd(34)} ${v}`);
+// what must hold for the run to pass; the ok() lines only report
+const failed: string[] = [];
+const check = (holds: boolean, label: string, detail = "") => {
+  if (!holds) failed.push(detail ? `${label} (${detail})` : label);
+};
+const finish = () => {
+  console.log(out.join("\n"));
+  if (failed.length) {
+    console.error(`\n${failed.length} check(s) failed:`);
+    for (const f of failed) console.error(`  ✗ ${f}`);
+  }
+  process.exit(failed.length ? 1 : 0);
+};
+const PRIVATE_KEYS = ["slug", "beszelUrl", "notes", "id"];
 
 let r = await call("/api/health");           ok("health", JSON.stringify(r.j));
 r = await call("/api/summary");              ok("summary anon status/nodes", `${r.status} / ${r.j.nodes?.length}`);
-ok("  public keys", Object.keys(r.j.nodes?.[0] || {}).length);
-ok("  leaked slug/beszelUrl/notes", ["slug","beszelUrl","notes","id"].filter(k => k in (r.j.nodes?.[0]||{})).join(",") || "none ✅");
+const anon: any[] = r.j.nodes || [];
+ok("  public keys", Object.keys(anon[0] || {}).length);
+ok("  leaked slug/beszelUrl/notes", PRIVATE_KEYS.filter(k => k in (anon[0] || {})).join(",") || "none ✅");
+check(anon.length > 0 && !anon.some((n: any) => PRIVATE_KEYS.some(k => k in n)), "a private key is in the anonymous payload", PRIVATE_KEYS.filter(k => anon.some((n: any) => k in n)).join(","));
 ok("  hub absent", !("hub" in r.j.beszel));
-ok("  beszel link", r.j.beszel.link);
+check(!("hub" in r.j.beszel), "the anonymous summary names the hub");
+// the OS is a family for visitors: a name and a glyph id, never a version
+check(anon.every((n: any) => !/\d/.test(n.os ?? "") && (n.os == null || typeof n.osFamily === "string")), "an OS version is visible to visitors", anon.map((n: any) => n.os).filter((os: string) => /\d/.test(os)).join(", "));
+// the rate table is operator-only; only the converted figure is public
+check(!("rates" in (r.j.meta?.currency || {})), "the anonymous summary carries the rate table");
 ok("  meta", Object.keys(r.j.meta || {}).join(","));
 ok("  totals", JSON.stringify(r.j.totals));
 // disk: one meter per host, per-volume detail only in the tooltip payload
-const nodes = r.j.nodes || [];
+const nodes = anon;
 ok("  disks[] on every node", nodes.every((n: any) => Array.isArray(n.disks)));
 ok("  extraFs gone", nodes.every((n: any) => !("extraFs" in n)));
 const multi = nodes.filter((n: any) => (n.disks || []).length > 1);
@@ -35,14 +65,59 @@ ok(
     : "n/a",
 );
 
+// a cookie that does not decode is just no session; it must not take the page down
+const badCookie = await fetch(BASE + "/api/summary", { headers: { cookie: "junk=%E0%A4%A" } });
+ok("malformed cookie on /api/summary", `${badCookie.status}`);
+check(badCookie.status === 200, "a malformed cookie breaks the public summary", String(badCookie.status));
+
+// a body past the cap is refused, with or without a declared length. Sent over a raw socket on
+// purpose: Bun's fetch client goes on using a connection whose upload it gave up on, and the
+// request after it would then get a bogus 400. Resolves to the status, or 0 if the connection was
+// closed without an answer
+const upload = (headers: string, body: Buffer, end = "") =>
+  new Promise<number>((resolve) => {
+    const u = new URL(BASE);
+    let status = 0;
+    let sent = 0;
+    // localhost may resolve to ::1 first, which a server on 0.0.0.0 does not answer on
+    const sock = connect(Number(u.port || 80), u.hostname === "localhost" ? "127.0.0.1" : u.hostname, () => {
+      sock.write(`POST /api/login HTTP/1.1\r\nHost: ${u.host}\r\nContent-Type: application/json\r\n${headers}`);
+      const more = () => {
+        if (sock.destroyed) return;
+        if (sent < 12) { sent++; sock.write(body, (e) => !e && more()); } // 3 MB, then the end of the body
+        else if (end) sock.write(end);
+      };
+      more();
+    });
+    sock.on("data", (d) => { status = Number(/^HTTP\/1\.[01] (\d{3})/.exec(d.toString("latin1"))?.[1]) || status; sock.destroy(); });
+    sock.on("error", () => {});
+    sock.on("close", () => resolve(status));
+    setTimeout(() => sock.destroy(), 8000);
+  });
+{
+  const data = Buffer.alloc(256 * 1024, 0x78);
+  const chunk = Buffer.concat([Buffer.from(`${data.length.toString(16)}\r\n`), data, Buffer.from("\r\n")]);
+  let status = await upload("Transfer-Encoding: chunked\r\n\r\n", chunk, "0\r\n\r\n");
+  ok("3 MB chunked body on /api/login", `${status || "connection closed"}`);
+  check(status === 413, "an oversized body is not refused with 413", String(status || "reset"));
+  status = await upload(`Content-Length: ${3 << 20}\r\n\r\n`, data);
+  ok("3 MB declared body on /api/login", `${status || "connection closed by the server"}`);
+  check(status === 413 || status === 0, "an oversized body with a declared length is read", String(status));
+}
+
 r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: "wrong" }) });
 ok("login wrong pw", `${r.status} ${JSON.stringify(r.j)}`);
+check(r.status === 401, "a wrong password is not rejected", String(r.status));
 r = await call("/api/admin/settings");      ok("anon settings", `${r.status} ${JSON.stringify(r.j)}`);
+check(r.status === 401, "anonymous /api/admin/settings is not refused", String(r.status));
 r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ mode: "auto" }) });
 ok("anon logo preview", `${r.status}`);
+check(r.status === 401, "anonymous /api/admin/logo is not refused", String(r.status));
 
-r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || "changeme" }) });
+r = await call("/api/login", { method: "POST", body: JSON.stringify({ password: PASSWORD }) });
 ok("login right pw", `${r.status}`);
+check(r.status === 200, "login with the right password failed — is ADMIN_PASSWORD this instance's console password?", String(r.status));
+if (r.status !== 200) finish(); // nothing behind the login can be tested
 
 r = await call("/api/summary");              ok("summary authed hub", r.j.beszel.hub || "none");
 r = await call("/api/admin/state");          ok("admin state nodes/yabs", `${r.j.inventory?.nodes?.length} / ${Object.keys(r.j.yabs||{}).length}`);
@@ -61,6 +136,12 @@ r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify(keep
 ok("settings save", `${r.status} ${r.j.theme}`);
 r = await call("/api/admin/settings", { method: "GET" });
 ok("settings persisted", `${r.j.title === keep.title && r.j.theme === keep.theme}`);
+check(r.j.title === keep.title && r.j.theme === keep.theme, "a settings save did not persist");
+
+// the cookie alone is not enough: a write naming another origin is refused
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify(keep), headers: { origin: "https://evil.example" } });
+ok("cross-site write", `${r.status} ${JSON.stringify(r.j)}`);
+check(r.status === 403, "a write with a foreign Origin is accepted", String(r.status));
 
 // visibility: an unpublished group leaves the payload, it is not merely hidden
 r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, public: { pricing: false, renewals: false, plans: false, benchmarks: false } }) });
@@ -68,6 +149,7 @@ ok("settings visibility save", `${r.status} ${JSON.stringify(r.j.public)}`);
 let vis = await call("/api/summary");
 const leak = (vis.j.nodes || []).filter((n: any) => n.price != null || n.daysToRenewal != null || n.provider != null || n.yabsId);
 ok("private fields absent", `${leak.length === 0} monthly=${JSON.stringify(vis.j.totals?.monthly)} next=${vis.j.totals?.nextRenewalDays}`);
+check(leak.length === 0 && vis.j.totals?.nextRenewal == null && Object.keys(vis.j.totals?.monthly || {}).length === 0, "an unpublished group is still in the payload");
 ok("summary reports show map", `${JSON.stringify(vis.j.meta?.show)}`);
 r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, public: { ...keep.public, secrets: true } }) });
 ok("visibility rejects unknown", `${r.status}`);
@@ -107,9 +189,15 @@ ok("settings save custom logo", `${r.status} ${r.j.logo?.mode}`);
 const page = await (await fetch(BASE + "/")).text();
 ok("page shows pasted art", `${page.includes("_   _") && page.includes("&lt;script&gt;")}`);
 ok("page escapes pasted html", `${!page.includes("<script>alert(1)</script>")}`);
+check(page.includes("_   _") && page.includes("&lt;script&gt;") && !page.includes("<script>alert(1)</script>"), "pasted html is not escaped on the page");
 ok("page prompt uses title", `${page.includes("root@" + keep.title)}`);
-r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify(keep) });
-ok("settings restored", `${r.status} ${r.j.logo?.mode}`);
+
+// a `$` in the operator's own text is literal: it must not duplicate half the page
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, title: "Cost $& more", tagline: "a$'b" }) });
+const dollarPage = await (await fetch(BASE + "/")).text();
+ok("page with '$' in title and tagline", `${(dollarPage.match(/<pre class="logo"/g) || []).length} logo block(s)`);
+check((dollarPage.match(/<pre class="logo"/g) || []).length === 1 && dollarPage.includes("root@Cost $&amp; more"), "a '$' in the title corrupts the page");
+r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, title: keep.title }) });
 const back = await (await fetch(BASE + "/")).text();
 ok("page draws title again", `${back.includes("██")}`);
 
@@ -131,7 +219,11 @@ ok("public cpu model/arch", hw ? `${hw.cpuModel} / ${hw.arch}` : "missing");
 const node = r.j.nodes.find((n: any) => n.yabsId);
 ok("public yabsId/count", node ? `${node.yabsId} / ${node.yabsCount}` : "missing");
 r = await call(`/api/yabs/${node.yabsId}`);  ok("public yabs fetch", `${r.status} runs=${r.j.runs?.length} ip-masked=${!/(\d+\.\d+\.\d+\.\d+)/.test(r.j.runs?.[0]?.raw||'')}`);
+check(r.status === 200 && !/(\d+\.\d+\.\d+\.\d+)/.test(r.j.runs?.[0]?.raw || ""), "the public benchmark fetch failed or shows an address");
 r = await call("/api/yabs/deadbeef");        ok("public yabs unknown", `${r.status}`);
+check(r.status === 404, "an unknown benchmark handle is not a 404", String(r.status));
+r = await call("/api/yabs/%E0%A4%A");        ok("public yabs malformed handle", `${r.status}`);
+check(r.status === 404, "a malformed benchmark handle is not a 404", String(r.status));
 r = await call(`/api/admin/node/${TMP}/yabs/${runId}`, { method: "DELETE" }); ok("yabs delete", `${r.status} runs=${r.j.runs?.length}`);
 
 // inventory edit round-trip (notes stamping)
@@ -139,6 +231,21 @@ r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({
 ok("node save", `${r.status} notes=${r.j.node?.notes?.length}`);
 r = await call("/api/admin/state");          ok("notes persisted", r.j.inventory.nodes.find((n:any)=>n.slug===TMP).notes.length);
 r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ notes: [] }) }); ok("notes cleared", r.j.node?.notes?.length);
+
+// two writes in flight together both survive
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ provider: "smoke co", purpose: "" }) });
+let both = 0;
+for (let i = 0; i < 10; i++) {
+  await Promise.all([
+    call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ purpose: `p${i}` }) }),
+    call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ notes: [{ id: `n${i}`, text: "note" + i, at: "2026-12-03" }] }) }),
+  ]);
+  const st = await call("/api/admin/state");
+  const n = st.j?.inventory?.nodes?.find((x: any) => x.slug === TMP);
+  if (n?.purpose === `p${i}` && n?.notes?.some((x: any) => x.id === `n${i}`)) both++;
+}
+ok("concurrent writes both kept", `${both} of 10`);
+check(both === 10, "overlapping writes lose data", `${both} of 10 kept`);
 
 // spec overrides: the operator's word beats the hub's, and sync must not touch it
 r = await call(`/api/admin/node/${TMP}`, {
@@ -167,7 +274,22 @@ for (const p of ["/", "/admin", "/admin/settings", "/settings.js", "/onboard.js"
   const res = await fetch(BASE + p);
   ok(`page ${p}`, res.status);
 }
-r = await call("/api/logout", { method: "POST" });
-r = await call("/api/admin/state");          ok("after logout admin", r.status);
+// every response carries the baseline headers; the console pages refuse to be framed
+{
+  const pub = await fetch(BASE + "/");
+  const adm = await fetch(BASE + "/admin");
+  ok("security headers", `${pub.headers.get("x-content-type-options")} · csp ${pub.headers.get("content-security-policy") ? "on" : "off"} · admin framed: ${adm.headers.get("x-frame-options") || "allowed"}`);
+  check(pub.headers.get("x-content-type-options") === "nosniff" && !!pub.headers.get("content-security-policy"), "the public page lacks its security headers");
+  check(adm.headers.get("x-frame-options") === "DENY" && (adm.headers.get("content-security-policy") || "").includes("frame-ancestors 'none'"), "the console page can be framed");
+  check(!(pub.headers.get("content-security-policy") || "").includes("frame-ancestors"), "the public page must stay embeddable");
+}
 
-console.log(out.join("\n"));
+// the token itself has to die: a copy taken before logging out must stop working. Sent by hand,
+// because call() adopts the cleared cookie the logout response sets
+const kept = cookie;
+await call("/api/logout", { method: "POST" });
+const replay = await fetch(BASE + "/api/admin/state", { headers: { cookie: kept } });
+ok("after logout admin (token kept earlier)", replay.status);
+check(replay.status === 401, "the session outlives logout", String(replay.status));
+
+finish();

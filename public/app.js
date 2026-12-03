@@ -183,8 +183,9 @@ const esc = (s) =>
 function meterRow(k, pct, off = false, tip = "", label = null) {
   const clamp = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   const state = pct == null || off ? " off" : pct >= 90 ? " crit" : pct >= 75 ? " warn" : "";
-  const tipAttr = tip ? ` data-tip="${tip}"` : "";
-  return `<div class="meter${state}${tip ? " has-tip" : ""}"${tipAttr}>
+  // data-tip is markup once the tooltip library reads it back, so the whole string is escaped into the attribute
+  const attribute = tip ? ` data-tip="${esc(tip)}"` : "";
+  return `<div class="meter${state}${tip ? " has-tip" : ""}"${attribute}>
     <span class="meter-k">${k}</span>
     <span class="meter-track"><i style="width:${clamp.toFixed(1)}%"></i></span>
     <span class="meter-v">${label ?? (pct == null ? "—" : pct.toFixed(0) + "%")}</span>
@@ -192,6 +193,11 @@ function meterRow(k, pct, off = false, tip = "", label = null) {
 }
 
 /* ---------------------------------------------------------------- tooltips */
+/* `data-tip` holds markup (a few <div>s, <b>, <br>) that tippy writes into the page with
+   allowHTML, as soon as the tooltips are built. Two rules keep that safe: every value is esc()'d
+   when the tooltip is put together, and the finished string is esc()'d again on its way into the
+   attribute. The attribute parser decodes that second pass — which is exactly what would undo the
+   first one if it were skipped. Never put a value into data-tip by hand. */
 let tips = [];
 
 function initTips() {
@@ -209,9 +215,6 @@ function initTips() {
     content: (el) => el.getAttribute("data-tip") || "",
   });
 }
-
-/** attribute-safe for tooltip markup: keep <b>/<br>, never a raw quote */
-const tipAttr = (s) => String(s).replace(/"/g, "&quot;");
 
 const nf = (n) => Number(n).toLocaleString(LOCALE);
 const gib = (b) => b / 1024 ** 3;
@@ -288,8 +291,8 @@ const money = (v, cur, { round = false } = {}) => {
       : n.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (!cur) return body;
   const sym = symbolOf(cur);
-  // no glyph of its own: say the code
-  return !sym || sym === cur ? `${body} ${cur}` : sym + body;
+  // no glyph of its own: say the code — it is text from the inventory, so it is escaped like any other
+  return !sym || sym === cur ? `${body} ${esc(cur)}` : sym + body;
 };
 
 const cycleLabel = (c) => ({ monthly: "/mo", quarterly: "/qtr", halfyearly: "/6mo", yearly: "/yr", biennial: "/2yr", triennial: "/3yr" }[c] || "");
@@ -327,14 +330,70 @@ const SPEC_ICON = {
   // the glyph beszel itself uses, drawn from a 256 box
   os: '<path fill="currentColor" stroke="none" d="M231 217a12 12 0 0 1-16-2c-2-1-35-44-35-127a52 52 0 1 0-104 0c0 83-33 126-35 127a12 12 0 0 1-18-14c0-1 29-39 29-113a76 76 0 1 1 152 0c0 74 29 112 29 113a12 12 0 0 1-2 16m-127-97a16 16 0 1 0-16-16 16 16 0 0 0 16 16m64-16a16 16 0 1 0-16 16 16 16 0 0 0 16-16m-73 51 28 12a12 12 0 0 0 10 0l28-12a12 12 0 0 0-10-22l-23 10-23-10a12 12 0 0 0-10 22m33 29a57 57 0 0 0-39 15 12 12 0 0 0 17 18 33 33 0 0 1 44 0 12 12 0 1 0 17-18 57 57 0 0 0-39-15"/>',
 };
+/* OS family marks: the same 12-unit grid and stroke as the glyphs above, so every theme
+   recolours them. The keys are what src/os.ts sends in `osFamily`. A Linux the table does not
+   know gets the penguin; a system that is not Linux-like at all keeps beszel's own OS mark. */
+const OS_GLYPH = {
+  debian: `<path d="M10 4.4C9.2 2.7 7.3 1.7 5.4 2 2.9 2.4 1.2 4.7 1.6 7.1c.4 2.3 2.5 3.9 4.8 3.5 1.9-.3 3.2-2 2.9-3.9-.2-1.5-1.6-2.6-3.1-2.4-1.2.2-2 1.3-1.8 2.5.1 1 1 1.7 2 1.6"/>`,
+  ubuntu: `<circle cx="6" cy="6" r="2.1"/><circle cx="6" cy="1.9" r=".9"/><circle cx="9.55" cy="8.05" r=".9"/><circle cx="2.45" cy="8.05" r=".9"/>`,
+  mint: `<path d="M10 2C6.4 2.2 3.6 3.6 2.8 6.2c-.4 1.5.4 3.1 1.9 3.5 2.6.7 4.7-2.6 5.3-7.7Z"/><path d="M3.4 9.5C4.6 7.5 6.4 5.8 8.6 4.6"/>`,
+  arch: `<path d="M6 1.6 10.6 10.5H7.7a1.7 1.7 0 0 0-3.4 0H1.4Z"/><circle cx="6" cy="7.2" r=".5" fill="currentColor" stroke="none"/>`,
+  alpine: `<path d="M1.3 10.3 5 3.9l1.9 3.1 1.3-2.1 2.5 5.4Z"/><path d="M4.1 5.4l.9.8 1-.8"/>`,
+  redhat: `<path d="M1.5 7.6c0-1.2 2-2.2 4.5-2.2s4.5 1 4.5 2.2-2 2.2-4.5 2.2-4.5-1-4.5-2.2Z"/><path d="M3.4 6.3c.4-2.4 1.4-3.8 2.6-3.8s2.2 1.4 2.6 3.8"/>`,
+  nixos: `<path d="M6 1.5 10.3 3.9v4.2L6 10.5 1.7 8.1V3.9Z"/><path d="M4.3 8V4.5l3.4 3.6V4.5"/>`,
+  void: `<circle cx="6" cy="6" r="3.7"/><circle cx="6" cy="6" r="1.4"/>`,
+  suse: `<path d="M1.6 7.8c0-2.3 2-3.9 4.3-3.9 2.5 0 4.5 1.6 4.5 3.5 0 1.4-1.1 2.3-2.6 2.3H3.9C2.6 9.7 1.6 9 1.6 7.8Z"/><circle cx="7.9" cy="6.4" r=".55" fill="currentColor" stroke="none"/><path d="M2.6 5.8C1.7 5.4 1.4 4.2 2 3.2c.4.7 1.1 1.1 1.9 1.1"/>`,
+  proxmox: `<path d="M6 1.5 10.4 4v4.6L6 11.1 1.6 8.6V4Z"/><path d="M1.6 4 6 6.5 10.4 4M6 6.5v4.6"/>`,
+  freebsd: `<path d="M6 1.9v8.5"/><path d="M2.9 3.1v3a3.1 3.1 0 0 0 6.2 0v-3"/><path d="M4.3 7.3h3.4"/>`,
+  windows: `<rect x="1.8" y="1.9" width="3.7" height="3.7" rx=".3"/><rect x="6.5" y="1.9" width="3.7" height="3.7" rx=".3"/><rect x="1.8" y="6.6" width="3.7" height="3.7" rx=".3"/><rect x="6.5" y="6.6" width="3.7" height="3.7" rx=".3"/>`,
+  mac: `<path d="M9.6 6.6c0-1.5-1.1-2.6-2.4-2.6-.6 0-1 .3-1.4.3s-.8-.3-1.4-.3C3.1 4 2 5.1 2 6.6c0 2.1 1.5 4.5 2.8 4.5.5 0 .8-.3 1.3-.3s.8.3 1.3.3c1.3 0 2.2-2.4 2.2-4.5Z"/><path d="M5.9 3.9c0-1.2 1-2.2 2.2-2.3 0 1.2-1 2.2-2.2 2.3Z"/>`,
+  linux: `<path d="M6 1.6c-1.2 0-2.1 1.2-2.1 2.7 0 1.2-.6 2-.6 3.2 0 1.7 1.2 2.8 2.7 2.8s2.7-1.1 2.7-2.8c0-1.2-.6-2-.6-3.2 0-1.5-.9-2.7-2.1-2.7Z"/><path d="M6 4.9c-.9 0-1.5.7-1.5 1.8S5.1 8.5 6 8.5s1.5-.7 1.5-1.8S6.9 4.9 6 4.9Z"/><path d="M3.9 10.4h1.4M6.7 10.4h1.4"/>`,
+};
+const osMark = (family) => {
+  if (OS_GLYPH[family]) return { box: "0 0 12 12", art: OS_GLYPH[family] };
+  // a system that is not Linux-like at all keeps beszel's own OS mark
+  return family === "other" ? { box: "0 0 256 256", art: SPEC_ICON.os } : { box: "0 0 12 12", art: OS_GLYPH.linux };
+};
 // most glyphs are 12-unit line art; beszel's own mark arrives as a filled 256 path
-const SPEC_VIEWBOX = { os: "0 0 256 256" };
-const specIcon = (k) =>
-  `<svg class="spec-ico" viewBox="${SPEC_VIEWBOX[k] || "0 0 12 12"}" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">${
-    SPEC_ICON[k] || ""
-  }</svg>`;
+const specIcon = (k, family = null) => {
+  const mark = k === "os" ? osMark(family) : { box: "0 0 12 12", art: SPEC_ICON[k] || "" };
+  return `<svg class="spec-ico" viewBox="${mark.box}" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">${mark.art}</svg>`;
+};
 
 const ICON_CHART = `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true" class="ico-chart"><rect x="0.5" y="5.5" width="2.2" height="4"/><rect x="3.9" y="2" width="2.2" height="7.5"/><rect x="7.3" y="4" width="2.2" height="5.5"/></svg>`;
+
+/* An empty fleet, as this terminal would show one: a rack with nothing racked and its power light
+   still waiting. Drawn with the page's own characters, so every theme recolours it. */
+const EMPTY_RACK = `<pre class="empty-art" aria-hidden="true">.------------------.
+| ░░░   ░░░   ░░░  |
+| ░░░   ░░░   ░░░  |
+| ░░░   ░░░   ░░░  |
+|                  |
+|        (<span class="empty-led">o</span>)       |
+'------------------'</pre>`;
+/* one wry line after the fact, by the day: it stays put while the page polls */
+const EMPTY_QUIPS = [
+  "it's quiet in here. too quiet.",
+  "the rack is empty, but the plans are not.",
+  "the servers are still in the mail.",
+  "no uptime to report. also no downtime.",
+  "the pager is off. enjoy it while it lasts.",
+  "much empty. very fleet. wow.",
+];
+
+/** the rack, the fact, and what to do about it: a visitor gets a line to smile at, the operator the next step.
+ *  Hidden nodes are off the page for the operator too, so empty can mean "not synced" or "all hidden". */
+function emptyState() {
+  const quip = EMPTY_QUIPS[Math.floor(Date.now() / 864e5) % EMPTY_QUIPS.length];
+  const note = AUTHED
+    ? `<a href="/admin">open the console</a> and untick “hide from public page” on the nodes to show — or hit “sync from beszel” if there are none yet.`
+    : esc(quip);
+  return `<div class="empty">
+    ${EMPTY_RACK}
+    <p class="empty-fact">0 nodes published.</p>
+    <p class="empty-note">${note}</p>
+  </div>`;
+}
 
 /** renders the fleet from the last snapshot, honouring the search box + view mode */
 function renderGrid() {
@@ -346,11 +405,7 @@ function renderGrid() {
   grid.classList.toggle("list", VIEW === "list");
 
   if (!shown.length) {
-    grid.innerHTML = SEARCH
-      ? `<div class="loading">no node matches “${esc(SEARCH)}”</div>`
-      : AUTHED
-        ? `<div class="loading">no nodes yet — open <a class="jump" href="/admin">/admin</a> and hit “sync from beszel”.</div>`
-        : `<div class="loading">no nodes published yet.</div>`;
+    grid.innerHTML = SEARCH ? `<div class="loading">no node matches “${esc(SEARCH)}”</div>` : emptyState();
   } else {
     grid.innerHTML = shown.map(card).join("");
     // first paint only: a refresh replaces the markup, and re-animating makes rows jump
@@ -456,10 +511,13 @@ function card(n, i) {
     : "";
 
   // grouped in a div so the glyph and its value stay together when the row wraps
-  const spec = (k, label, val, tip = "") =>
+  const spec = (k, label, val, tip = "", family = null) =>
     val
-      ? `<div class="spec${tip ? " has-tip" : ""}" data-k="${k}">${specIcon(k)}<dt>${label}</dt><dd>${
-          tip ? `<span class="spec-tip" data-tip="${tip}">${esc(val)}</span>` : esc(val)
+      ? `<div class="spec${tip ? " has-tip" : ""}" data-k="${k}">${specIcon(k, family)}<dt>${label}</dt><dd>${
+          // grid view hides the glyph column, so the OS mark rides inside the value there instead
+          k === "os" ? specIcon("os", family).replace('class="spec-ico"', 'class="spec-ico os-inline"') : ""
+        }${
+          tip ? `<span class="spec-tip" data-tip="${esc(tip)}">${esc(val)}</span>` : esc(val)
         }</dd></div>`
       : "";
   const specs = [
@@ -467,7 +525,7 @@ function card(n, i) {
     spec("ram", "ram", n.ram),
     spec("disk", "disk", n.disk),
     spec("net", "net", n.bandwidth),
-    spec("os", "os", n.os),
+    spec("os", "os", n.os, "", n.osFamily),
   ].join("");
 
   const renewal = !SHOW.renewals
@@ -501,9 +559,9 @@ function card(n, i) {
       }
       <span class="status ${alive ? "up" : down ? "down" : error ? "error has-tip" : "unknown"}"${
         error
-          ? ` data-tip="${tipAttr(
+          ? ` data-tip="${esc(
               `${n.linked ? "no connected beszel system found" : "not connected to beszel"}${
-                n.frozen ? `<div class='tip-dim'>frozen ${fmtWhen(n.frozen)}</div>` : ""
+                n.frozen ? `<div class='tip-dim'>frozen ${esc(fmtWhen(n.frozen))}</div>` : ""
               }`,
             )}"`
           : ""
@@ -583,7 +641,7 @@ function renderReadout(t) {
     : "";
   const due = t.nextRenewal;
   const dueTip = due
-    ? `${due.label}${due.price != null ? ` · ${money(due.price, due.currency)}${cycleLabel(due.cycle)}` : ""}`
+    ? `${esc(due.label)}${due.price != null ? ` · ${money(due.price, due.currency)}${cycleLabel(due.cycle)}` : ""}`
     : "";
   const tiles = [
     { k: "nodes", label: "nodes", v: `${t.online}/${t.nodes}` },
@@ -622,7 +680,7 @@ function renderReadout(t) {
   box.innerHTML = tiles
     .map(
       (x) =>
-        `<div class="ro" data-k="${x.k}"${x.tip ? ` data-tip="${tipAttr(x.tip)}"` : ""}><span class="ro-k">${
+        `<div class="ro" data-k="${x.k}"${x.tip ? ` data-tip="${esc(x.tip)}"` : ""}><span class="ro-k">${
           x.label
         }</span><span class="ro-v">${x.v}</span></div>`,
     )
@@ -643,9 +701,8 @@ function outlet(summary) {
     window.bspTheme.apply(theme, summary.meta?.themeFx);
   }
 
-  // only overwrite when there is something to show
-  const tag = summary.meta?.tagline?.trim();
-  if (tag) $("#tagline").textContent = tag;
+  // already in the HTML from the server; this only keeps it current if it was changed in another tab
+  $("#tagline").textContent = (summary.meta?.tagline || "").trim();
   renderGrid();
 
   // operator-only chrome: links, snapshot stamp, logged-in badge

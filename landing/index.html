@@ -182,22 +182,24 @@
         </p>
 
           <div class="codeblock">
-            <div class="pre-wrap">
+            <div class="pre-wrap has-gen">
               <button class="copy" type="button" data-copy>copy</button>
+              <button class="copy gen" type="button" data-generate>generate</button>
 <pre><span class="k">docker</span> run -d --name beszel-status-page -p 4317:4317 \
   -v bsp-data:/data \
   -e BESZEL_URL=https://beszel.example.com \
   -e BESZEL_IDENTITY=beszel-readonly@example.com \
-  -e BESZEL_PASSWORD=<span class="s">'the-readonly-password'</span> \
-  -e ADMIN_PASSWORD=<span class="s">'the-password-you-want'</span> \
-  -e SESSION_SECRET=<span class="s">'any-long-random-string'</span> \
+  -e BESZEL_PASSWORD=<span class="s">'<span data-secret="readonly">change-me-readonly-password</span>'</span> \
+  -e ADMIN_PASSWORD=<span class="s">'<span data-secret="admin">change-me-admin-password</span>'</span> \
+  -e SESSION_SECRET=<span class="s">'<span data-secret="session">change-me-session-secret</span>'</span> \
   mtsandeep/beszel-status-page:latest</pre>
             </div>
           </div>
 
         <p class="section-sub need-note">
-          No beszel hub yet? Leave the three <code>BESZEL_</code> values off and it starts in mock mode. Prefer a file?
-          The same five values in <code>.env</code> work with <code>--env-file .env</code>.
+          No beszel hub yet? Leave the three <code>BESZEL_</code> values off and keep <code>ADMIN_PASSWORD</code>, which is
+          required — it starts in mock mode. Prefer a file? The same five values in <code>.env</code> work with
+          <code>--env-file .env</code>.
         </p>
 
         <div class="code-grid">
@@ -218,16 +220,17 @@
           </div>
           <div class="codeblock">
             <span class="code-label">.env</span>
-            <div class="pre-wrap">
+            <div class="pre-wrap has-gen">
               <button class="copy" type="button" data-copy>copy</button>
+              <button class="copy gen" type="button" data-generate>generate</button>
 <pre><span class="c"># a read-only Beszel user, not the admin one</span>
 BESZEL_URL=https://beszel.example.com
 BESZEL_IDENTITY=beszel-readonly@example.com
-BESZEL_PASSWORD=your-beszel-readonly-password
+BESZEL_PASSWORD=<span class="s" data-secret="readonly">change-me-readonly-password</span>
 
-<span class="c"># this page's own login</span>
-ADMIN_PASSWORD=change-me
-SESSION_SECRET=long-random-string
+<span class="c"># beszel status page admin login, not the hub's</span>
+ADMIN_PASSWORD=<span class="s" data-secret="admin">change-me-admin-password</span>
+SESSION_SECRET=<span class="s" data-secret="session">change-me-session-secret</span>
 PORT=4317</pre>
             </div>
           </div>
@@ -242,6 +245,11 @@ PORT=4317</pre>
 <span class="k">bun</span> server.ts   <span class="c"># :4317</span></pre>
             </div>
           </div>
+
+          <p class="section-sub need-note">
+            The highlighted values are placeholders — replace them with your own. <b>generate</b> fills them with
+            random values made in your browser; nothing is sent anywhere. <b>copy</b> copies the block as shown.
+          </p>
       </section>
 
       <footer>

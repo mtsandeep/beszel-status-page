@@ -2,7 +2,7 @@
 
 import { copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, EXAMPLE_FILE, PUBLIC_ALL, PUBLIC_IDS, isTheme, type PublicMap } from "./config.ts";
+import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, EXAMPLE_FILE, PUBLIC_IDS, PUBLIC_SAFE, isTheme, type PublicMap } from "./config.ts";
 
 /** the four specs Beszel derives, and the only fields an override covers */
 export const SPEC_KEYS = ["cpu", "ram", "disk", "os"] as const;
@@ -107,7 +107,7 @@ const blank = (): Inventory => ({
     tagline: "infrastructure field notes",
     theme: "plain-dark",
     logo: { mode: "auto", custom: "", wordmark: "" },
-    public: { ...PUBLIC_ALL },
+    public: { ...PUBLIC_SAFE },
     currency: { mode: "single", base: DEFAULT_CURRENCY, auto: true, rates: {} },
     updated: null,
   },
@@ -124,9 +124,9 @@ const parse = (data: any): Inventory => ({
       custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
       wordmark: typeof data?.meta?.logo?.wordmark === "string" ? data.meta.logo.wordmark.trim() : "",
     },
-    // absent in older files: publish everything
+    // a group no file has ever spoken for stays private: only an explicit `true` publishes
     public: PUBLIC_IDS.reduce(
-      (acc, id) => ({ ...acc, [id]: typeof data?.meta?.public?.[id] === "boolean" ? data.meta.public[id] : PUBLIC_ALL[id] }),
+      (acc, id) => ({ ...acc, [id]: data?.meta?.public?.[id] === true }),
       {} as PublicMap,
     ),
     // absent in older files: one converted total from the daily table
@@ -173,6 +173,18 @@ const writeRaw = async (target: string, text: string) => {
   const tmp = `${target}.tmp`;
   await Bun.write(tmp, text);
   await rename(tmp, target);
+};
+
+/** one at a time: each caller waits for the one before it, however that ended. Inventory and
+ *  benchmark writes are read-modify-write on a single file, so two in flight together would lose one. */
+let tail: Promise<unknown> = Promise.resolve();
+export function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = tail.then(fn, fn);
+  tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 };
 
 /** Read the inventory, creating it when missing; an unparseable file is copied to .corrupt-<stamp> and the load refuses to continue. */
@@ -235,7 +247,8 @@ export function normalize(n: any): Node {
     disk: str(n.disk),
     bandwidth: str(n.bandwidth),
     price: n.price === "" || n.price == null ? undefined : Number(n.price),
-    currency: str(n.currency) || DEFAULT_CURRENCY,
+    // three letters or nothing: a hand-edited file must not put arbitrary text on the public page
+    currency: (isCurrencyCode(n.currency) ? String(n.currency).trim().toUpperCase() : undefined) || DEFAULT_CURRENCY,
     cycle: n.cycle && n.cycle in CYCLE_MONTHS ? n.cycle : "monthly",
     cores: n.cores || undefined,
     threads: n.threads || undefined,
