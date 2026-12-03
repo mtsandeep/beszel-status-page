@@ -12,7 +12,7 @@ function applyNodeFilter() {
   const forms = [...document.querySelectorAll(".nodeform")];
   let shown = 0;
   forms.forEach((f) => {
-    const hay = (f.dataset.label || "").toLowerCase();
+    const hay = (f.dataset.search || f.dataset.label || "").toLowerCase();
     const picked = !NODE_PICK || f.dataset.slug === NODE_PICK;
     const hit = picked && (!NODE_FILTER || hay.includes(NODE_FILTER));
     f.style.display = hit ? "" : "none";
@@ -33,7 +33,8 @@ function fillPicker(nodes) {
   if (!sel) return;
   sel.innerHTML =
     `<option value="">all nodes (${nodes.length})</option>` +
-    nodes.map((n) => `<option value="${esc(n.slug)}">${esc(n.label)}</option>`).join("");
+    // the hub's name for the row; a row with no system can only show its label
+    nodes.map((n) => `<option value="${esc(n.slug)}">${esc(systemNameOf(n) || n.label)}</option>`).join("");
   sel.value = NODE_PICK;
 }
 
@@ -139,6 +140,12 @@ function liveFor(node) {
   }
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return live.find((s) => slug(s.name) === node.slug) || null;
+}
+
+/** the linked system's own name — what the operator sees in the hub */
+function systemNameOf(node) {
+  const saved = ((STATE.live && STATE.live.systems) || []).find((s) => s.id === node.id);
+  return saved?.name || liveFor(node)?.name || "";
 }
 
 // cpu/ram/disk/os are Beszel's to report, so they are not form fields: they
@@ -453,6 +460,12 @@ function renderNodes() {
   wrap.innerHTML = nodes
     .map((n, i) => {
       const l = liveFor(n);
+      // the saved link, not the live match: after a swap this is what tells the
+      // two cards apart at a glance
+      const linked = ((STATE.live && STATE.live.systems) || []).find((x) => x.id === n.id);
+      const heldBy = new Map(
+        (STATE.inventory.nodes || []).filter((x) => x.id && x.slug !== n.slug).map((x) => [x.id, x.label]),
+      );
       const fields = FIELDS.map(([key, label, type]) => {
         const val = n[key] ?? "";
         const isNarrow = ["price", "currency", "renewsOn", "boughtOn"].includes(key);
@@ -462,9 +475,14 @@ function renderNodes() {
         </div>`;
       }).join("");
 
-      return `<form class="nodeform" data-slug="${esc(n.slug)}" data-label="${esc(n.label)} ${esc(n.slug)}">
+      const sysName = systemNameOf(n);
+      return `<form class="nodeform" data-slug="${esc(n.slug)}" data-search="${esc(
+        `${n.label} ${n.slug} ${sysName}`,
+      )}">
         <div class="nf-head">
-          <span class="nf-title">${esc(n.label)} <span class="dim">/${esc(n.slug)}</span></span>
+          <span class="nf-title">${esc(n.label)} <span class="dim">/${esc(n.slug)}${
+            linked ? ` → ${esc(linked.name)}` : " → no system"
+          }</span></span>
           ${
             l
               ? `<span class="status ${l.status === "up" ? "up" : l.status === "down" ? "down" : "unknown"}"><span class="dot"></span>${esc(
@@ -491,7 +509,12 @@ function renderNodes() {
             <select data-key="id">
               <option value="">— none —</option>
               ${((STATE.live && STATE.live.systems) || [])
-                .map((s) => `<option value="${esc(s.id)}" ${n.id === s.id ? "selected" : ""}>${esc(s.name)}</option>`)
+                .map(
+                  (s) =>
+                    `<option value="${esc(s.id)}" ${n.id === s.id ? "selected" : ""}>${esc(s.name)}${
+                      heldBy.has(s.id) && n.id !== s.id ? ` · linked to ${esc(heldBy.get(s.id))}` : ""
+                    }</option>`,
+                )
                 .join("")}
             </select>
           </div>
@@ -684,7 +707,9 @@ function renderNodes() {
       });
       if (res.error) return toast(res.error);
       form.classList.remove("dirty");
-      toast("saved");
+      // the other row held the system we just picked: the two links were exchanged,
+      // so say so instead of leaving the operator to spot the change themselves
+      toast(res.swappedWith ? `saved · swapped system with ${res.swappedWith}` : "saved");
       await loadState();
     });
 

@@ -12,16 +12,14 @@ import type { Node } from "./store.ts";
 
 /** Pair an inventory row with its Beszel system, by id first then by name. */
 export function matchLive(node: Node, live: beszel.LiveSystem[]) {
-  if (node.id) {
-    const byId = live.find((s) => s.id === node.id);
-    if (byId) return byId;
-  }
-  const targets = new Set([node.slug, store.slugify(node.label), store.slugify(live[0]?.name || "")].filter(Boolean));
-  return (
-    live.find((s) => targets.has(store.slugify(s.name))) ||
-    live.find((s) => store.slugify(s.name) === node.slug || s.name.toLowerCase() === node.label.toLowerCase()) ||
-    null
-  );
+  // an explicit link is the whole answer: the row shows that system or nothing.
+  // Falling back to a name match here is what let a relinked row keep drawing
+  // the previous system's numbers.
+  if (node.id) return live.find((s) => s.id === node.id) || null;
+  // legacy rows that were created before ids were stored, or rows whose system
+  // was never linked: match the name the row was made from, never by position
+  const targets = new Set([store.slugify(node.slug), store.slugify(node.label)].filter(Boolean));
+  return live.find((s) => targets.has(store.slugify(s.name))) || null;
 }
 
 export function publicNode(

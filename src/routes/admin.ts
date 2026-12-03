@@ -171,7 +171,15 @@ export async function handleAdmin(req: Request, path: string) {
     if (snap.mock) return json({ error: "mock mode — configure BESZEL_* in .env first" }, 400);
     if (!snap.ok) return json({ error: snap.error, hint: snap.hint }, 400);
 
-    const existing = new Set(inv.nodes.map((n) => n.id || store.slugify(n.label)));
+    // a row claims its system by id, and its own name/slug: a relinked row must
+    // not make sync create a second copy of a system that is already tracked,
+    // because two rows sharing a slug are edited as one
+    const existing = new Set<string>();
+    for (const n of inv.nodes) {
+      if (n.id) existing.add(n.id);
+      existing.add(store.slugify(n.slug));
+      existing.add(store.slugify(n.label));
+    }
     const byId = new Map(snap.systems.map((s) => [s.id, s]));
     let added = 0;
     let refreshed = 0;
@@ -188,7 +196,7 @@ export async function handleAdmin(req: Request, path: string) {
     }
 
     for (const s of snap.systems) {
-      if (existing.has(s.id)) continue;
+      if (existing.has(s.id) || existing.has(store.slugify(s.name))) continue;
       const d = s.details;
       inv.nodes.push(
         store.normalize({
@@ -238,12 +246,36 @@ export async function handleAdmin(req: Request, path: string) {
 
     if (req.method === "PUT") {
       const body: any = await req.json().catch(() => ({}));
-      const prevNotes = idx >= 0 ? inv.nodes[idx].notes || [] : [];
+      const prev = idx >= 0 ? inv.nodes[idx] : null;
+      const prevNotes = prev?.notes || [];
       const merged = store.normalize({
-        ...(idx >= 0 ? inv.nodes[idx] : { slug }),
+        ...(prev || { slug }),
         ...body,
-        slug: idx >= 0 ? inv.nodes[idx].slug : slug,
+        slug: prev ? prev.slug : slug,
       });
+      // a different system means different hardware: the cached specs describe
+      // the box this row used to point at, so they must not outlive the link.
+      // The operator's own values live in overrides and are untouched.
+      const relinked = (prev?.id || "") !== (merged.id || "");
+      if (relinked) {
+        merged.cpu = undefined;
+        merged.ram = undefined;
+        merged.os = undefined;
+      }
+      // one system belongs to one row. Picking a system another row already holds
+      // is how an operator swaps two links, so exchange them instead of leaving
+      // one system drawn twice (two rows on the previous system's numbers).
+      let swappedWith: string | undefined;
+      if (merged.id) {
+        const holder = inv.nodes.find((n, i) => i !== idx && n.id === merged.id);
+        if (holder) {
+          holder.id = prev?.id || undefined;
+          holder.cpu = undefined;
+          holder.ram = undefined;
+          holder.os = undefined;
+          swappedWith = holder.slug;
+        }
+      }
       // stamp editedAt when an existing note's text actually changed
       const stampDay = today();
       merged.notes = (merged.notes || []).map((note) => {
@@ -254,7 +286,7 @@ export async function handleAdmin(req: Request, path: string) {
       if (idx >= 0) inv.nodes[idx] = merged;
       else inv.nodes.push(merged);
       await store.save(inv);
-      return json({ ok: true, node: merged });
+      return json({ ok: true, node: merged, ...(swappedWith ? { swappedWith } : {}) });
     }
 
     if (req.method === "DELETE") {
