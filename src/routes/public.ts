@@ -20,6 +20,7 @@ export async function handlePublic(req: Request, path: string) {
 
   if (path === "/api/summary") {
     const [inv, snap] = await Promise.all([store.load(), beszel.snapshot()]);
+    fx.setKeep([inv.meta.currency.base, ...inv.nodes.map((n) => n.currency)]);
     // fetched table when the operator asked for one, their own numbers otherwise
     const prefs = inv.meta.currency;
     const table = prefs.auto ? (await fx.rates()).rates : fx.manualTable(prefs);

@@ -4,7 +4,7 @@ import { copyFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR, DEFAULT_CURRENCY, DEFAULT_THEME, EXAMPLE_FILE, PUBLIC_ALL, PUBLIC_IDS, isTheme, type PublicMap } from "./config.ts";
 
-/** the four specs Beszel derives for us, and the only fields an override covers */
+/** the four specs Beszel derives, and the only fields an override covers */
 export const SPEC_KEYS = ["cpu", "ram", "disk", "os"] as const;
 export type SpecKey = (typeof SPEC_KEYS)[number];
 /** operator's word beats the hub's reading; sync never touches this */
@@ -17,6 +17,18 @@ export type Note = {
   editedAt?: string; // YYYY-MM-DD, set when the text is changed later
 };
 
+/** billing cycles, in months */
+export const CYCLE_MONTHS = {
+  monthly: 1,
+  quarterly: 3,
+  halfyearly: 6,
+  yearly: 12,
+  biennial: 24,
+  triennial: 36,
+} as const;
+
+export type Cycle = keyof typeof CYCLE_MONTHS;
+
 export type Node = {
   id?: string; // Beszel system id
   slug: string;
@@ -24,8 +36,7 @@ export type Node = {
   provider?: string;
   plan?: string;
   location?: string;
-  // cpu/ram/disk/os are Beszel's to report: sync refreshes them and the console
-  // form omits them. `overrides` is the operator's word, and sync never writes it.
+  // cpu/ram/disk/os come from the hub; overrides is the operator's word and sync never writes it.
   os?: string;
   cpu?: string;
   ram?: string;
@@ -33,7 +44,16 @@ export type Node = {
   bandwidth?: string;
   price?: number;
   currency?: string;
-  cycle?: "monthly" | "quarterly" | "yearly";
+  cycle?: Cycle;
+  /** hub hardware facts behind the cpu line: threads, cores, model, arch */
+  cores?: number;
+  threads?: number;
+  cpuModel?: string;
+  arch?: string;
+  /** when cpu/ram/os were last read from the hub */
+  syncedAt?: string;
+  /** the liveness numbers as of the last good reading — drawn when there is no live system */
+  lastLive?: ({ at: string } & Record<string, any>) | undefined;
   boughtOn?: string; // YYYY-MM-DD
   renewsOn?: string; // YYYY-MM-DD
   overrides?: Overrides; // per-spec manual values, survive every sync
@@ -104,13 +124,12 @@ const parse = (data: any): Inventory => ({
       custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
       wordmark: typeof data?.meta?.logo?.wordmark === "string" ? data.meta.logo.wordmark.trim() : "",
     },
-    // absent in files written before the setting existed: publish everything,
-    // which is what those installs did yesterday
+    // absent in older files: publish everything
     public: PUBLIC_IDS.reduce(
       (acc, id) => ({ ...acc, [id]: typeof data?.meta?.public?.[id] === "boolean" ? data.meta.public[id] : PUBLIC_ALL[id] }),
       {} as PublicMap,
     ),
-    // absent in files written before the setting existed: one converted total, fetched
+    // absent in older files: one converted total from the daily table
     currency: {
       mode: data?.meta?.currency?.mode === "split" ? "split" : "single",
       base: isCurrencyCode(data?.meta?.currency?.base)
@@ -134,11 +153,7 @@ async function seed(): Promise<Inventory> {
   return blank();
 }
 
-/**
- * Temp file + rename, with the previous version kept as .bak.
- * A plain overwrite is not atomic: a reader arriving mid-write sees a truncated
- * file and reseeds over it. rename() is atomic, so a reader sees old or new.
- */
+/** Temp file + rename, previous version kept as .bak — rename is atomic, a plain overwrite is not. */
 const write = async (inv: Inventory): Promise<Inventory> => {
   await mkdir(DATA_DIR, { recursive: true });
   const body = JSON.stringify(inv, null, 2) + "\n";
@@ -153,23 +168,18 @@ const write = async (inv: Inventory): Promise<Inventory> => {
   return inv;
 };
 
-/** atomically replace just the bytes of a file we did not produce (corrupt keep) */
+/** atomically replace the bytes of a file this store did not write (corrupt keep) */
 const writeRaw = async (target: string, text: string) => {
   const tmp = `${target}.tmp`;
   await Bun.write(tmp, text);
   await rename(tmp, target);
 };
 
-/**
- * Read the inventory, creating it when missing.
- * An unparseable file is copied aside as .corrupt-<stamp> and the load refuses
- * to continue — reseeding over the operator's bytes is the worse failure.
- */
+/** Read the inventory, creating it when missing; an unparseable file is copied to .corrupt-<stamp> and the load refuses to continue. */
 export async function load(): Promise<Inventory> {
   await mkdir(DATA_DIR, { recursive: true });
   if (!(await Bun.file(FILE).exists())) return write(await seed());
-  // A read that races a write can come back short; retrying costs 120ms and
-  // saves the operator from a false "your file is corrupt" on a dev hot reload.
+  // a read racing a write can come back short: retry twice before calling it corrupt
   for (let attempt = 0; ; attempt++) {
     const raw = await Bun.file(FILE).text();
     try {
@@ -179,8 +189,7 @@ export async function load(): Promise<Inventory> {
         await new Promise((r) => setTimeout(r, 60));
         continue;
       }
-      // never overwrite content we could not read: that turns a recoverable
-      // half-write into permanent loss
+      // never overwrite bytes that do not parse
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const backup = FILE.replace(/\.json$/, `.corrupt-${stamp}.json`);
       try {
@@ -207,7 +216,7 @@ export async function save(inv: Inventory): Promise<Inventory> {
     meta: { ...inv.meta, updated: new Date().toISOString() },
     nodes: inv.nodes.map(normalize).filter((n) => n.slug).sort(byLabel),
   };
-  // every admin mutation lands here, so it goes through the atomic write()
+  // every admin mutation goes through the atomic write()
   return write(clean);
 }
 
@@ -227,7 +236,13 @@ export function normalize(n: any): Node {
     bandwidth: str(n.bandwidth),
     price: n.price === "" || n.price == null ? undefined : Number(n.price),
     currency: str(n.currency) || DEFAULT_CURRENCY,
-    cycle: ["monthly", "quarterly", "yearly"].includes(n.cycle) ? n.cycle : "monthly",
+    cycle: n.cycle && n.cycle in CYCLE_MONTHS ? n.cycle : "monthly",
+    cores: n.cores || undefined,
+    threads: n.threads || undefined,
+    cpuModel: n.cpuModel || undefined,
+    arch: n.arch || undefined,
+    syncedAt: n.syncedAt || undefined,
+    lastLive: n.lastLive && typeof n.lastLive === "object" && n.lastLive.at ? n.lastLive : undefined,
     boughtOn: dateStr(n.boughtOn),
     renewsOn: dateStr(n.renewsOn),
     overrides: normalizeOverrides(n.overrides),
@@ -237,7 +252,7 @@ export function normalize(n: any): Node {
   };
 }
 
-/** empty/missing keys drop out, so clearing an override really clears it */
+/** empty keys drop out, which is how clearing an override clears it */
 const normalizeOverrides = (v: any): Overrides | undefined => {
   if (!v || typeof v !== "object") return undefined;
   const out: Overrides = {};
@@ -260,8 +275,7 @@ const noteId = () =>
     ? crypto.randomUUID().slice(0, 8)
     : Math.random().toString(36).slice(2, 10);
 
-/** notes are an array so they can be added/edited/removed one at a time.
- *  A legacy single-string note is lifted into the first entry. */
+/** notes are an array; a single-string note is lifted into the first entry */
 export function normalizeNotes(v: any): Note[] {
   if (Array.isArray(v)) {
     return v
@@ -284,7 +298,7 @@ export function normalizeNotes(v: any): Note[] {
 export const isCurrencyCode = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Z]{3}$/.test(v.trim().toUpperCase());
 
-/** drop anything that is not a usable manual rate rather than guessing at it */
+/** drop manual rates that are not usable numbers */
 export const cleanRates = (raw: unknown): Record<string, number> => {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== "object") return out;
@@ -305,12 +319,7 @@ export const slugify = (s: string) =>
 
 const str = (v: any) => (v == null ? undefined : String(v).trim() || undefined);
 
-export const monthlyCost = (n: Node) => {
-  const p = Number(n.price) || 0;
-  if (n.cycle === "yearly") return p / 12;
-  if (n.cycle === "quarterly") return p / 3;
-  return p;
-};
+export const monthlyCost = (n: Node) => (Number(n.price) || 0) / (CYCLE_MONTHS[n.cycle as Cycle] ?? 1);
 
 export const daysUntil = (iso?: string) => {
   if (!iso) return null;
@@ -318,8 +327,6 @@ export const daysUntil = (iso?: string) => {
   if (Number.isNaN(then)) return null;
   return Math.round((then - Date.now()) / 86_400_000);
 };
-
-const CYCLE_MONTHS = { monthly: 1, quarterly: 3, yearly: 12 } as const;
 
 /** whole months from a YYYY-MM-DD, clamped to the last day of the month it lands in */
 const addMonths = (iso: string, months: number) => {
@@ -330,11 +337,11 @@ const addMonths = (iso: string, months: number) => {
   return to.toISOString().slice(0, 10);
 };
 
-/** the end of the current cycle: counted from the renewal date, or from the purchase date when that is all we have */
+/** the end of the current cycle: from the renewal date, else the purchase date */
 export const nextRenewal = (n: Node): string | null => {
   const anchor = n.renewsOn || n.boughtOn;
   if (!anchor) return null;
-  const step = CYCLE_MONTHS[n.cycle ?? "monthly"] ?? 1;
+  const step = CYCLE_MONTHS[n.cycle ?? "monthly"];
   const now = today();
   if (anchor >= now) return anchor;
   const [ay, am] = anchor.split("-").map(Number);

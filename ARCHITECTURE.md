@@ -88,7 +88,7 @@ Four groups are switchable in `/admin/settings`, stored as `meta.public`:
 
 `/admin/settings` decides how the spend tile reads: one figure converted into a base currency, or one figure per currency. Per-node prices always stay in the currency they are billed in, and rates never reach the public page — only the converted figure.
 
-`fetch rates automatically` caches a rate table at `data/fx.json`, pulled at most once a day and refreshed in the background; a failed fetch keeps the last table, and a box that never reached the feed falls back to the table compiled into the binary. Switched off, the table is the one typed in the rates dialog — units of each currency per one base — and nothing leaves the box. `FX=off`, `FX_URL` and `FX_TTL_HOURS` override all of it.
+`fetch rates automatically` caches a rate table at `data/fx.json` holding the currencies the fleet bills in plus the base, pulled at most once a day and refreshed in the background; a currency the cache has never seen is fetched when the row using it is saved; a failed fetch keeps the last table, and a box that never reached the feed falls back to the table compiled into the binary. Switched off, the table is the one typed in the rates dialog — units of each currency per one base — and nothing leaves the box. `FX=off`, `FX_URL` and `FX_TTL_HOURS` override all of it.
 
 A currency code is accepted when `Intl.supportedValuesOf("currency")` knows it, on the server and in the console. A real currency the table cannot convert is still saved; the tile then shows one figure per currency.
 

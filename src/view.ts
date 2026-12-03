@@ -1,7 +1,7 @@
 /**
  * The public projection of a node — an allow-list: only fields the page renders
  * are serialised. No id, slug, hub link or notes; a logged-in operator is the
- * one exception, because their cards show a deep link.
+ * one exception: an operator's cards show a deep link.
  */
 import * as beszel from "./beszel.ts";
 import * as store from "./store.ts";
@@ -11,17 +11,50 @@ import { DEFAULT_CURRENCY, PUBLIC_ALL, type PublicMap } from "./config.ts";
 import { fmtMem, round1, vcpuOf, gbOf } from "./format.ts";
 import type { Node } from "./store.ts";
 
-/** Pair an inventory row with its Beszel system, by id first then by name. */
+/** Pair an inventory row with its Beszel system, by id. */
 export function matchLive(node: Node, live: beszel.LiveSystem[]) {
-  // an explicit link is the whole answer — falling back to a name match is what let a relinked row keep drawing the old system.
-  if (node.id) return live.find((s) => s.id === node.id) || null;
-  // legacy rows that were created before ids were stored, or rows whose system
-  // was never linked: match the name the row was made from, never by position
-  const targets = new Set([store.slugify(node.slug), store.slugify(node.label)].filter(Boolean));
-  return live.find((s) => targets.has(store.slugify(s.name))) || null;
+  // id only: a cleared link must not re-match by name
+  return node.id ? live.find((s) => s.id === node.id) || null : null;
 }
 
 /** 12d / 3mo / 2y 4m */
+/** the liveness numbers a card draws — the same shape live and frozen */
+export function liveMetrics(s: beszel.LiveSystem) {
+  const disks: { name: string; totalGB: number; usedGB: number; pct: number | null }[] = [];
+  if (s.diskTotalGB > 0) {
+    disks.push({ name: "root", totalGB: s.diskTotalGB, usedGB: s.diskUsedGB, pct: round1(s.disk) });
+  }
+  for (const f of s.extraFs || []) if (f.totalGB > 0) disks.push({ name: f.name, totalGB: f.totalGB, usedGB: f.usedGB, pct: f.pct });
+  const up = s.status === "up";
+  return {
+    cpuPct: up ? round1(s.cpu) : null,
+    memPct: up ? round1(s.mem) : null,
+    // the bar tracks the fullest volume; per-volume numbers are in the tooltip
+    diskPct: disks.length
+      ? round1(
+          Math.max(
+            ...disks.map((f) =>
+              f.totalGB > 0 ? ((f.usedGB || 0) / f.totalGB) * 100 : Number(f.pct) || 0,
+            ),
+          ),
+        )
+      : null,
+    load: s.load || null,
+    uptimeDays: up ? Math.floor(s.uptime / 86400) : null,
+    memTotalBytes: s.memTotalBytes || null,
+    memUsedBytes: s.memUsedBytes ?? null,
+    swapTotalBytes: s.swapTotalBytes ?? null,
+    swapUsedBytes: s.swapUsedBytes ?? null,
+    diskTotalGB: s.diskTotalGB ?? null,
+    diskUsedGB: s.diskUsedGB ?? null,
+    disks,
+    diskTotalAllGB: round1(disks.reduce((a, f) => a + f.totalGB, 0)) || null,
+    diskUsedAllGB: round1(disks.reduce((a, f) => a + f.usedGB, 0)) || null,
+  };
+}
+
+export type LiveMetrics = ReturnType<typeof liveMetrics>;
+
 export function ownedFor(boughtOn?: string): string | null {
   if (!boughtOn) return null;
   const start = Date.parse(`${boughtOn}T00:00:00Z`);
@@ -49,25 +82,15 @@ export function publicNode(
 ) {
   const d = live?.details;
 
-  // one "disk" for the page, several volumes behind it: root first, then the
-  // extras. One meter and one spec value; per-volume detail is in the tooltip.
-  const disks: { name: string; totalGB: number; usedGB: number; pct: number | null }[] = [];
-  if (live && live.diskTotalGB > 0) {
-    disks.push({ name: "root", totalGB: live.diskTotalGB, usedGB: live.diskUsedGB, pct: round1(live.disk) });
-  }
-  for (const f of live?.extraFs || []) {
-    if (f.totalGB > 0) disks.push({ name: f.name, totalGB: f.totalGB, usedGB: f.usedGB, pct: f.pct });
-  }
-  const diskTotal = round1(disks.reduce((a, f) => a + f.totalGB, 0));
-  const diskUsed = round1(disks.reduce((a, f) => a + f.usedGB, 0));
-  // 1006.85 GB reads as "1 TB", but 19.49 keeps its half: rounding to whole GB
-  // made the spec line disagree with df on the same host
+  // frozen copy: the same shape as a live reading, captured when the link was last good
+  const m = live ? liveMetrics(live) : node.lastLive || null;
+  const disks = m?.disks || [];
+  // 1006.85 GB reads as "1 TB"; 19.49 GB keeps its half
   const sizeLabel = (gb: number) =>
     gb >= 1000 ? `${round1(gb / 1000)} TB` : gb >= 100 ? `${Math.round(gb)} GB` : `${round1(gb)} GB`;
   const liveDisk =
     disks.length > 0 ? disks.map((f) => sizeLabel(f.totalGB)).join(" | ") : null;
-  // override → last synced cache → live hub, so an override outlives every sync
-  // and a down hub still shows the last known specification
+  // override → last synced cache → live hub
   const ov = node.overrides || {};
   const out: Record<string, unknown> = {
     label: node.label,
@@ -86,41 +109,33 @@ export function publicNode(
     currency: node.currency || DEFAULT_CURRENCY,
     cycle: node.cycle || "monthly",
     daysToRenewal: daysToRenewal(node),
-    // summary-level liveness only — Beszel owns the charts
-    status: live ? live.status : "unknown",
-    cpuPct: live && live.status === "up" ? round1(live.cpu) : null,
-    memPct: live && live.status === "up" ? round1(live.mem) : null,
-    // the bar tracks the fullest volume, so a root filling up behind an empty
-    // data drive never hides (per-volume numbers are in the tooltip)
-    diskPct: disks.length
-      ? round1(
-          Math.max(
-            ...disks.map((f) =>
-              f.totalGB > 0 ? ((f.usedGB || 0) / f.totalGB) * 100 : Number(f.pct) || 0,
-            ),
-          ),
-        )
-      : null,
-    load: live?.load || null,
-    threads: d?.threads || d?.cores || null,
+    // liveness only — charts stay on beszel; with no live system the card shows the frozen reading
+    status: live ? live.status : "error",
+    linked: Boolean(node.id),
+    frozen: !live && node.lastLive ? node.lastLive.at : null,
+    specsAt: node.syncedAt || null,
+    cpuPct: m?.cpuPct ?? null,
+    memPct: m?.memPct ?? null,
+    diskPct: m?.diskPct ?? null,
+    load: m?.load ?? null,
+    threads: d?.threads || node.threads || d?.cores || node.cores || null,
     // cpu line tooltip: which silicon, and what it runs — hub facts, never overridden
-    cpuModel: d?.cpuModel || null,
-    arch: d?.arch || null,
-    uptimeDays: live && live.status === "up" ? Math.floor(live.uptime / 86400) : null,
-    memTotalBytes: live?.memTotalBytes || d?.memoryBytes || null,
-    memUsedBytes: live?.memUsedBytes ?? null,
-    swapTotalBytes: live?.swapTotalBytes ?? null,
-    swapUsedBytes: live?.swapUsedBytes ?? null,
+    cpuModel: d?.cpuModel || node.cpuModel || null,
+    arch: d?.arch || node.arch || null,
+    uptimeDays: m?.uptimeDays ?? null,
+    memTotalBytes: m?.memTotalBytes || d?.memoryBytes || null,
+    memUsedBytes: m?.memUsedBytes ?? null,
+    swapTotalBytes: m?.swapTotalBytes ?? null,
+    swapUsedBytes: m?.swapUsedBytes ?? null,
     // root filesystem on its own, for the fleet total
-    diskTotalGB: live?.diskTotalGB ?? null,
-    diskUsedGB: live?.diskUsedGB ?? null,
+    diskTotalGB: m?.diskTotalGB ?? null,
+    diskUsedGB: m?.diskUsedGB ?? null,
     // every volume, root included, in the order they should be listed
     disks,
-    diskTotalAllGB: diskTotal || null,
-    diskUsedAllGB: diskUsed || null,
+    diskTotalAllGB: m?.diskTotalAllGB ?? null,
+    diskUsedAllGB: m?.diskUsedAllGB ?? null,
   };
-  // unpublished groups are removed outright — a null still tells the visitor
-  // the field exists (and that a currency, a cycle or a vendor does too)
+  // unpublished groups are removed, not nulled
   if (!show.plans) {
     delete out.provider;
     delete out.plan;
@@ -134,8 +149,7 @@ export function publicNode(
   if (!show.renewals) delete out.daysToRenewal;
 
   if (authed) out.beszelUrl = live ? `${hub}/system/${live.id}` : hub || null;
-  // a benchmark handle exists only when there is something to show, and it is a
-  // hash — the client fetches runs without learning the slug
+  // a benchmark handle exists only when there are runs; it is a hash, never the slug
   if (yabsCount > 0 && show.benchmarks) {
     out.yabsId = yabs.pubId(node.slug);
     out.yabsCount = yabsCount;

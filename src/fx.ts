@@ -14,6 +14,8 @@ export type Rates = {
 };
 
 let memo: Rates | null = null;
+/** the codes the cache keeps: every currency the fleet bills in, plus the base */
+let keep = new Set<string>([BASE]);
 let refreshing: Promise<void> | null = null;
 /** last fetch attempt, so an offline box retries on a timer rather than per request */
 let lastAttempt = 0;
@@ -30,6 +32,21 @@ const clean = (raw: unknown): Record<string, number> | null => {
     if (/^[A-Z]{3}$/.test(code) && Number.isFinite(n) && n > 0) out[code] = n;
   }
   return Object.keys(out).length ? out : null;
+};
+
+/** narrow the cache to the codes the fleet uses; the base is always kept */
+export function setKeep(codes: string[]) {
+  keep = new Set([BASE, ...codes.map((c) => String(c).trim().toUpperCase()).filter(Boolean)]);
+}
+
+/** the stored cache's own codes, without the fallback merge */
+const storedCodes = async (): Promise<Set<string>> => {
+  try {
+    const data = (await Bun.file(FILE).json()) as { rates?: Record<string, unknown> };
+    return new Set(Object.keys(data?.rates || {}).map((c) => c.toUpperCase()));
+  } catch {
+    return new Set();
+  }
 };
 
 export async function load(): Promise<Rates> {
@@ -73,7 +90,8 @@ async function fetchRates(): Promise<void> {
   };
   memo = next;
   try {
-    await Bun.write(FILE, JSON.stringify({ at: next.at, base: BASE, rates: next.rates }, null, 2));
+    const rates = Object.fromEntries(Object.entries(next.rates).filter(([code]) => keep.has(code)));
+    await Bun.write(FILE, JSON.stringify({ at: next.at, base: BASE, rates }, null, 2));
   } catch {
     // a read-only volume keeps the rates in memory for this process only
   }
@@ -94,6 +112,17 @@ export function refresh(force = false): Promise<void> {
       refreshing = null;
     });
   return refreshing;
+}
+
+/**
+ * Widen the cache for `codes` and fetch when one of them is not in it yet.
+ * A currency the cache has never seen has no rate, so the roll-up would drop it.
+ */
+export async function ensure(codes: string[]): Promise<void> {
+  setKeep(codes);
+  if (FX_OFF) return;
+  const have = await storedCodes();
+  if ([...keep].some((code) => !have.has(code))) await refresh(true);
 }
 
 /** The table to use right now, plus a background refresh when it is old. */

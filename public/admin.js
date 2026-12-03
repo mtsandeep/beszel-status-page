@@ -101,7 +101,7 @@ async function loadState() {
 
 const ICON_EXT = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7 2.2h3.4V5.6M10.4 2.2 5 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-/** the hub is an address, not a label — always clickable when we know it */
+/** the hub address, linked when known */
 const hubLink = (url) =>
   url
     ? `<a class="kvlink" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}${ICON_EXT}</a>`
@@ -138,13 +138,16 @@ function renderLink() {
 
 function liveFor(node) {
   const live = (STATE.live && STATE.live.systems) || [];
-  if (node.id) {
-    const byId = live.find((s) => s.id === node.id);
-    if (byId) return byId;
-  }
-  const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return live.find((s) => slug(s.name) === node.slug) || null;
+  // the saved link only: no system id, no live data
+  return live.find((s) => s.id === node.id) || null;
 }
+
+/** what the row is connected to in beszel — a link the hub dropped is kept and named as missing */
+const sysTag = (linked, id) =>
+  linked ? ` → ${esc(linked.name)}` : id ? " → missing from beszel" : " → no system";
+
+/** the row/slug form of a name: lower case, hyphens, no punctuation */
+const slugify = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** the linked system's own name — what the operator sees in the hub */
 function systemNameOf(node) {
@@ -152,8 +155,7 @@ function systemNameOf(node) {
   return saved?.name || liveFor(node)?.name || "";
 }
 
-// cpu/ram/disk/os are Beszel's to report, so they are not form fields: they
-// live behind "beszel details" as facts plus an optional override per spec.
+// cpu/ram/disk/os are hub facts, not form fields: they live behind "beszel details", with an optional override per spec.
 const FIELDS = [
   ["label", "label", "text"],
   ["provider", "provider", "text"],
@@ -204,10 +206,16 @@ function specPanel(n, l) {
   const has = SPEC_KEYS.filter((k) => ov[k]).length;
   const d = l && l.details;
   const rows = [];
-  const push = (k, v) => v !== undefined && v !== null && v !== "" && rows.push([k, String(v)]);
+  const push = (k, v, stale) =>
+    v !== undefined && v !== null && v !== "" && rows.push([k, String(v), stale ? " dim" : ""]);
 
   if (!l) {
-    push("beszel", "not linked to a system yet");
+    push("beszel", n.id ? "linked system is gone from the hub" : "not connected to a system");
+    // last synced specs, dimmed: nothing refreshes them while the link is empty
+    push("cpu", n.cpu, true);
+    push("ram", n.ram, true);
+    push("disk", n.disk, true);
+    push("os", n.os, true);
   } else {
     push("status", l.status);
     if (d) {
@@ -232,9 +240,11 @@ function specPanel(n, l) {
     <div class="spec-panel" hidden>
       <div class="sp-cols">
         <div class="sp-facts">
-          <p class="sp-h">what beszel reports</p>
-          ${rows.map(([k, v]) => `<div class="sp-row"><span>${esc(k)}</span><span class="sp-val">${esc(v)}</span></div>`).join("") ||
-            `<p class="sp-note">nothing yet — hit “refresh” to pull from the hub.</p>`}
+          <p class="sp-h">${
+            l ? "what beszel reports" : `last synced from beszel${n.syncedAt ? ` · ${fmtWhen(n.syncedAt)}` : ""}`
+          }</p>
+          ${rows.map(([k, v, cls]) => `<div class="sp-row${cls}"><span>${esc(k)}</span><span class="sp-val">${esc(v)}</span></div>`).join("") ||
+            `<p class="sp-note">nothing yet — link a system, then hit “refresh”.</p>`}
         </div>
         <div class="sp-over">
           <p class="sp-h">override</p>
@@ -326,8 +336,7 @@ async function openYview(slug, label) {
   if (!YVIEW.runs.length) return toast("no yabs runs yet");
   $("#ymodal-title").innerHTML = `<span class="dim">yabs</span> ${esc(label)}`;
   const wrap = $("#ymodal");
-  // show first, then paint: a hidden element measures zero width and every tab
-  // would collapse into the dropdown
+  // show first, then paint: a hidden element measures zero width
   wrap.hidden = false;
   document.body.style.overflow = "hidden";
   void wrap.offsetWidth; // force layout so the tab widths can be measured
@@ -404,12 +413,7 @@ function yabsItem(run) {
   </div>`;
 }
 
-/**
- * What the operator typed but has not saved, kept across a re-render.
- * Adding a note, pasting a benchmark, syncing or saving reloads the inventory
- * and rebuilds every card from the server, which would otherwise eat an edit
- * made in another field — or a note that was typed but not added yet.
- */
+/** What the operator typed but has not saved, kept across a re-render: adding a note, pasting a benchmark, syncing or saving rebuilds every card from the server. */
 function keepDirty() {
   const keep = [];
   document.querySelectorAll(".nodeform").forEach((form) => {
@@ -463,12 +467,8 @@ function renderNodes() {
   wrap.innerHTML = nodes
     .map((n, i) => {
       const l = liveFor(n);
-      // the saved link, not the live match: after a swap this is what tells the
-      // two cards apart at a glance
+      // the saved link, not the live match: this is what the header names
       const linked = ((STATE.live && STATE.live.systems) || []).find((x) => x.id === n.id);
-      const heldBy = new Map(
-        (STATE.inventory.nodes || []).filter((x) => x.id && x.slug !== n.slug).map((x) => [x.id, x.label]),
-      );
       const fields = FIELDS.map(([key, label, type]) => {
         const val = n[key] ?? "";
         const isNarrow = ["price", "currency", "renewsOn", "boughtOn"].includes(key);
@@ -489,15 +489,13 @@ function renderNodes() {
         `${n.label} ${n.slug} ${sysName}`,
       )}">
         <div class="nf-head">
-          <span class="nf-title">${esc(n.label)} <span class="dim">/${esc(n.slug)}${
-            linked ? ` → ${esc(linked.name)}` : " → no system"
-          }</span></span>
+          <span class="nf-title">${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span></span>
           ${
             l
               ? `<span class="status ${l.status === "up" ? "up" : l.status === "down" ? "down" : "unknown"}"><span class="dot"></span>${esc(
                   l.status,
                 )} · cpu ${l.cpu.toFixed(0)}% · mem ${l.mem.toFixed(0)}% · disk ${l.disk.toFixed(0)}%</span>`
-              : `<span class="status unknown"><span class="dot"></span>not monitored</span>`
+              : `<span class="status unknown"><span class="dot"></span>not connected</span>`
           }
           <button type="button" class="btn primary" data-act="save">save</button>
           <button type="button" class="btn danger" data-act="del">del</button>
@@ -508,8 +506,15 @@ function renderNodes() {
           <div class="field">
             <label>cycle</label>
             <select data-key="cycle">
-              ${["monthly", "quarterly", "yearly"]
-                .map((c) => `<option value="${c}" ${n.cycle === c ? "selected" : ""}>${c}</option>`)
+              ${[
+                ["monthly", "monthly"],
+                ["quarterly", "quarterly"],
+                ["halfyearly", "half-yearly"],
+                ["yearly", "yearly"],
+                ["biennial", "every 2 years"],
+                ["triennial", "every 3 years"],
+              ]
+                .map(([v, t]) => `<option value="${v}" ${n.cycle === v ? "selected" : ""}>${t}</option>`)
                 .join("")}
             </select>
           </div>
@@ -517,12 +522,15 @@ function renderNodes() {
             <label>beszel system</label>
             <select data-key="id">
               <option value="">— none —</option>
+              ${
+                n.id && !((STATE.live && STATE.live.systems) || []).some((s) => s.id === n.id)
+                  ? `<option value="${esc(n.id)}" selected>${esc(n.id)} · gone from beszel</option>`
+                  : ""
+              }
               ${((STATE.live && STATE.live.systems) || [])
                 .map(
                   (s) =>
-                    `<option value="${esc(s.id)}" ${n.id === s.id ? "selected" : ""}>${esc(s.name)}${
-                      heldBy.has(s.id) && n.id !== s.id ? ` · linked to ${esc(heldBy.get(s.id))}` : ""
-                    }</option>`,
+                    `<option value="${esc(s.id)}" ${n.id === s.id ? "selected" : ""}>${esc(s.name)}</option>`,
                 )
                 .join("")}
             </select>
@@ -589,15 +597,14 @@ function renderNodes() {
         if (el.type === "checkbox") out[k] = el.checked;
         else out[k] = el.value.trim();
       });
-      // sent even when empty, so clearing a box really removes the override
+      // sent even when empty: clearing a box removes the override
       const overrides = {};
       form.querySelectorAll("[data-ov]").forEach((el) => {
         const val = el.value.trim();
         if (val) overrides[el.dataset.ov] = val;
       });
       out.overrides = overrides;
-      // notes save through their own buttons, so the form omits them and the
-      // server keeps the stored array
+      // notes save through their own buttons; the form omits them and the server keeps the stored array
       return out;
     };
 
@@ -626,8 +633,7 @@ function renderNodes() {
       const box = form.querySelector(".note-new-text");
       const text = box.value.trim();
       if (!text) return box.focus();
-      // clear before the request: the reload that follows keeps unsaved drafts,
-      // and this one has just been saved
+      // clear before the request: the reload keeps unsaved drafts, and this one has just been saved
       box.value = "";
       putNotes([...notesOf(), { text }]);
     });
@@ -727,9 +733,7 @@ function renderNodes() {
       // a rejected save keeps the typed values on screen so they can be fixed
       if (res.error) return toast(res.hint ? `${res.error} — ${res.hint}` : res.error);
       form.classList.remove("dirty");
-      // the other row held the system we just picked: the two links were exchanged,
-      // so say so instead of leaving the operator to spot the change themselves
-      toast(res.swappedWith ? `saved · swapped system with ${res.swappedWith}` : "saved");
+      toast("saved");
       await loadState();
     });
 
@@ -756,7 +760,9 @@ function renderNodes() {
 $("#sync-btn").addEventListener("click", async () => {
   const res = await api("/api/admin/sync", { method: "POST" });
   if (res.error) return toast(res.error);
-  toast(`synced · ${res.added} new · ${res.total} total`);
+  toast(
+    `synced · ${res.added} new${res.missing?.length ? ` · ${res.missing.length} missing from beszel` : ""} · ${res.total} total`,
+  );
   await loadState();
 });
 

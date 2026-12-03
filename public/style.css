@@ -1,7 +1,7 @@
 /* structural tokens; every colour comes from themes.css */
 :root {
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
-  /* one label rail for specs + meters, so every value starts at the same x */
+  /* one label rail for specs + meters: every value starts at the same x */
   --label-w: 52px;
   --label-gap: 12px;
   --radius: 0px;
@@ -185,8 +185,7 @@ body {
 
 .readout {
   display: grid;
-  /* one row, N equal columns: N is the number of tiles the operator publishes,
-     set as data-count by renderReadout(), so a hidden tile leaves no empty track */
+  /* one row of N equal columns, N from data-count */
   grid-template-columns: repeat(6, 1fr);
   border: var(--line-w) solid var(--line);
   background: var(--panel);
@@ -196,11 +195,10 @@ body {
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
 }
-/* the tiles are built by JS from the payload; reserving the height keeps the
-   page from jumping between first paint and the first summary */
+/* built by JS; reserving the height keeps the page from jumping */
 .readout:empty { min-height: 81px; }
 .readout::before {
-  /* lowercase on purpose: nobody types `df -h` in caps */
+  /* lowercase, as the command is typed */
   content: "df -h /fleet";
   position: absolute;
   top: -9px;
@@ -280,7 +278,7 @@ body {
 }
 .search::-webkit-search-cancel-button { filter: invert(0.7) sepia(1) hue-rotate(70deg) saturate(4); }
 
-/* search + toggle wrap as one unit, not as two loose items */
+/* search + toggle wrap as one unit */
 .fleet-tools {
   display: flex;
   align-items: center;
@@ -315,7 +313,7 @@ body {
   transition: all 0.15s;
   border-radius: var(--radius);
 }
-/* both keep all four borders — they simply touch, so each stays an exact square */
+/* both keep all four borders and touch: each stays an exact square */
 .vt:hover { color: var(--ink); border-color: var(--line-hot); }
 .vt.active {
   color: var(--bg);
@@ -396,9 +394,12 @@ body {
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
 .status.up .dot { animation: pulse 2.4s ease-in-out infinite; }
 .status.down { color: var(--down); }
-/* no blink: a down box is red and static — a pulsing dot is noise on a page you leave open */
+/* a down box is red and static, no blink */
 .status.down .dot { animation: none; }
 .status.unknown { color: var(--dimmer); }
+/* linked to a system the hub no longer has: a fault, and static like a down box */
+.status.error { color: var(--down); }
+.status.error .dot { animation: none; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
 .card-sub {
@@ -424,9 +425,7 @@ body {
 .spec { display: contents; }
 .specs dt { color: var(--dimmer); letter-spacing: 0.08em; }
 .spec-ico { display: none; width: 11px; height: 11px; flex: none; }
-/* the cpu value carries a tip. The anchor is an inline span around the text —
-   the <dd> is a grid/flex cell and stretches past the text, which left the
-   tooltip arrow pointing at empty space. */
+/* the cpu value carries a tip; the anchor is an inline span, since a <dd> stretches past the text */
 .spec-tip { cursor: help; }
 .spec-tip:hover { color: var(--ink); }
 .specs dd { margin: 0; color: var(--ink); }
@@ -536,8 +535,7 @@ body {
   display: flex;
   flex-direction: column;
 }
-/* slack goes into a spacer before the footer: margin-top:auto collapses to 0
-   on a full card and pulls the dashed rule onto the text above it */
+/* slack goes into a spacer before the footer: margin-top:auto collapses to 0 on a full card */
 .grid:not(.list) .card::after {
   content: "";
   order: 1;
@@ -559,7 +557,7 @@ body {
 .grid.list .card {
   display: grid;
   grid-template-columns: minmax(150px, 1.2fr) minmax(200px, 2fr);
-  /* foot gets its own third row instead of a right-hand column */
+  /* foot on its own third row */
   grid-template-areas:
     "top specs"
     "top meters"
@@ -783,7 +781,7 @@ body {
 .modal-x:hover { color: var(--magenta); border-color: var(--magenta); }
 
 .yabs-tabscroll { position: relative; margin-bottom: 12px; }
-/* the rule sits on the tab row, so the tabs touch it instead of floating above it */
+/* the rule sits on the tab row: the tabs touch it */
 .yabs-tabs {
   display: flex;
   gap: 2px;
@@ -1044,8 +1042,7 @@ body {
 .tippy-box[data-theme~="bsp"] .tippy-content { padding: 7px 10px; }
 .tippy-box[data-theme~="bsp"] .tippy-arrow { color: var(--line-hot); }
 
-/* the arrow anchors to the padding box, so on a framed theme it stops a
-   border-width short and the border shows through — push it out by that much */
+/* the arrow anchors to the padding box; a framed theme needs it pushed out by a border-width */
 .tippy-box[data-theme~="bsp"][data-placement^="top"] > .tippy-arrow {
   margin-bottom: calc(var(--tip-nudge, var(--line-w)) * -1);
 }
@@ -1063,9 +1060,7 @@ body {
 /* --------------------------------------------------------------- responsive */
 
 @media (max-width: 900px) {
-  /* wrapping: flex so every row divides the width evenly — with grid a short
-     last row leaves empty tracks, and 4 or 5 published tiles would look broken.
-     Row separators are border-TOP, so the final row never doubles the frame. */
+  /* flex, not grid (a short last row leaves empty tracks); row separators are border-TOP */
   .readout,
   .readout[data-count] { display: flex; flex-wrap: wrap; }
   .ro { flex: 1 1 calc(100% / 3); border-top: 1px dashed var(--line); }
@@ -1078,12 +1073,10 @@ body {
   .logo { font-size: 7px; }
   .grid { grid-template-columns: 1fr; }
   .ro { flex-basis: calc(100% / 2); }
-  /* two per row here, so the first row is 1-2 — the 900px block exempts 1-3 and
-     must be undone for the third tile, which now starts the second row */
+  /* two per row here: the 900px rule exempting tiles 1-3 is undone for the third tile */
   .ro:nth-child(-n + 2) { border-top: 0; }
   .ro:nth-child(n + 3) { border-top: 1px dashed var(--line); }
-  /* row ends here are every 2nd tile, not every 3rd: undo the 900px rule, which
-     would otherwise strip the divider after tile 3 while it sits mid-row */
+  /* row ends here are every 2nd tile: undo the 900px rule that strips the divider after tile 3 */
   .ro:nth-child(3n) { border-right: 1px dashed var(--line); }
   .ro:nth-child(2n) { border-right: 0; }
   .ro-v { font-size: 17px; }
@@ -1239,8 +1232,7 @@ body {
 .logo-preview:empty { display: none; }
 html[data-theme="paper"] .logo-preview { color: var(--ink); }
 
-/* border is always present (transparent when idle) so marking the current
-   page does not nudge the neighbouring links sideways */
+/* border always present (transparent when idle): marking the current page must not nudge neighbours */
 .console-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .navlink {
   display: inline-flex;
@@ -1486,6 +1478,8 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   padding: 2px 0;
 }
 .sp-row > span:first-child { color: var(--dimmer); flex: none; }
+/* last synced specs: nothing left to refresh them until a system is linked again */
+.sp-row.dim, .sp-row.dim > span:first-child { color: var(--dimmer); }
 .sp-val { text-align: right; overflow-wrap: anywhere; }
 .sp-over { display: grid; gap: 7px; align-content: start; }
 .sp-note { margin: 2px 0 0; font-size: 10px; color: var(--dimmer); line-height: 1.5; }
@@ -1620,8 +1614,7 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .settings-hint { font-size: 10px; letter-spacing: 0.06em; color: var(--dim); }
 
 /* ------------------------------------------------------- onboarding (settings) */
-/* deliberately unlike the other panels: this is a one-off action, not a form you
-   keep coming back to, so it gets an accent border, a kicker and its own row */
+/* deliberately unlike the other panels: a one-off action with an accent border, a kicker and its own row */
 .onboard {
   border-color: rgba(var(--accent-rgb), 0.4);
   background:
@@ -1662,10 +1655,8 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .onboard-btn { flex: 0 0 auto; }
 
 /* ------------------------------------------------------------------- wizard */
-/* the modal is a column: header + steps stay put, the active step scrolls, so a
-   hub with fifty systems cannot push the buttons off screen */
-/* fixed height: the modal must not resize between steps, so every step fills
-   the same box and the buttons sit in the same place throughout */
+/* the modal is a column: header + steps stay put, the active step scrolls */
+/* fixed height: the modal must not resize between steps */
 .modal.wiz {
   width: min(560px, calc(100vw - 32px));
   height: min(86vh, 560px);
@@ -1750,8 +1741,7 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .wiz-step select:focus { outline: none; border-color: var(--accent); }
 .wiz-step select { cursor: pointer; }
 
-/* the checkbox is a checkbox: before this it inherited width:100% and squashed
-   the name and the count either side of it */
+/* a checkbox is a checkbox: no form width */
 .wiz-step input[type="checkbox"] {
   flex: 0 0 auto;
   width: 13px;
@@ -1762,8 +1752,7 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   cursor: pointer;
 }
 
-/* helper lines: a rule down the left keeps them visibly separate from the
-   fields, so the form reads as fields + quiet notes, not a wall of text */
+/* helper lines carry a rule down the left, set apart from the fields */
 .wiz-aside {
   margin: -4px 0 14px;
   padding: 1px 0 1px 10px;

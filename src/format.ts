@@ -25,6 +25,24 @@ export const fmtMem = (bytes: number) => {
   return `${gb % 1 === 0 ? gb : Number(gb.toFixed(1))} GB`;
 };
 
+/** the hardware a row caches, from a hub system_details record */
+export const specsFrom = (d?: {
+  cores?: number;
+  threads?: number;
+  memoryBytes?: number;
+  osName?: string;
+  cpuModel?: string;
+  arch?: string;
+} | null) => ({
+  cpu: d?.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : undefined,
+  ram: d?.memoryBytes ? fmtMem(d.memoryBytes) : undefined,
+  os: d?.osName || undefined,
+  cores: d?.cores || undefined,
+  threads: d?.threads || undefined,
+  cpuModel: d?.cpuModel || undefined,
+  arch: d?.arch || undefined,
+});
+
 /** bytes → gigabytes, using TB once it is big enough to read better */
 export const fmtGB = (bytes: number) => {
   const gb = bytes / 1024 ** 3;

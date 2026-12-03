@@ -19,7 +19,8 @@ import {
   isPublicField,
 } from "../config.ts";
 import * as logo from "../logo.ts";
-import { fmtMem } from "../format.ts";
+import { specsFrom } from "../format.ts";
+import { liveMetrics } from "../view.ts";
 import { mockInventory } from "../mock.ts";
 
 const brief = (r: yabs.YabsRun) => ({ id: r.id, at: r.at });
@@ -32,6 +33,9 @@ export async function handleAdmin(req: Request, path: string) {
   if (!isAdmin(req)) return json({ error: "unauthorised" }, 401);
 
   const inv = await store.load();
+  // the rate cache holds the currencies this fleet bills in, plus the base
+  const keepCodes = () => [...new Set([inv.meta.currency.base, ...inv.nodes.map((n) => n.currency || DEFAULT_CURRENCY)])];
+  fx.setKeep(keepCodes());
 
   if (path === "/api/admin/state") {
     const snap = await beszel.snapshot();
@@ -78,8 +82,7 @@ export async function handleAdmin(req: Request, path: string) {
       const title = String(body.title ?? "").trim();
       const tagline = String(body.tagline ?? "").trim();
       const theme = String(body.theme ?? "").trim();
-      // a site save must not silently rewrite the logo: only touch it when the
-      // caller actually sends one (the logo panel saves through /api/admin/logo)
+      // the logo changes only when one is sent (the logo panel posts to /api/admin/logo)
       const hasLogo = !!body.logo && typeof body.logo === "object";
       const rawLogo = (hasLogo ? body.logo : {}) as Record<string, unknown>;
       const logoMode = String(rawLogo.mode ?? inv.meta.logo.mode).trim();
@@ -89,8 +92,7 @@ export async function handleAdmin(req: Request, path: string) {
       if (title.length > 60) return json({ error: "title is limited to 60 characters" }, 400);
       if (tagline.length > 90) return json({ error: "tagline is limited to 90 characters" }, 400);
       if (!isTheme(theme)) return json({ error: `unknown theme “${theme}”` }, 400);
-      // only the fields the caller actually sent change: the settings page sends
-      // the whole map, but a partial save must not silently unpublish the rest
+      // only the keys sent change: a partial save must not unpublish the rest
       const hasPublic = !!body.public && typeof body.public === "object";
       const rawPublic = (hasPublic ? body.public : {}) as Record<string, unknown>;
       const nextPublic = { ...inv.meta.public };
@@ -141,6 +143,8 @@ export async function handleAdmin(req: Request, path: string) {
           return json({ error: `wordmark is limited to ${logo.MAX_WORDMARK_CHARS} characters` }, 400);
       }
       // meta only: nodes are never touched by a settings save
+      inv.meta.currency = nextCurrency;
+      await fx.ensure(keepCodes());
       const saved = await store.save({
         ...inv,
         meta: {
@@ -167,7 +171,7 @@ export async function handleAdmin(req: Request, path: string) {
     return json({ error: "method not allowed" }, 405);
   }
 
-  // the block-letter font lives server-side, so the client asks for a preview
+  // the block-letter font lives server-side; the client asks for a preview
   if (path === "/api/admin/logo" && req.method === "POST") {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const mode = String(body.mode ?? "auto").trim();
@@ -179,7 +183,7 @@ export async function handleAdmin(req: Request, path: string) {
     return json({ mode, lines, width: Math.max(0, ...lines.map((l) => l.length)) });
   }
 
-  // the art panel saves on its own, so it never shares the site form's save
+  // the art panel has its own save
   if (path === "/api/admin/logo" && req.method === "PUT") {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const mode = String(body.mode ?? "").trim();
@@ -217,6 +221,24 @@ export async function handleAdmin(req: Request, path: string) {
 
   if (path === "/api/admin/refresh" && req.method === "POST") {
     const snap = await beszel.snapshot(true);
+    const byId = new Map(snap.systems.map((s) => [s.id, s]));
+    let frozen = 0;
+    for (const node of inv.nodes) {
+      const sys = node.id ? byId.get(node.id) : null;
+      if (!sys) continue;
+      const specs = specsFrom(sys.details);
+      node.cpu = specs.cpu || node.cpu;
+      node.ram = specs.ram || node.ram;
+      node.os = specs.os || node.os;
+      node.cores = specs.cores || node.cores;
+      node.threads = specs.threads || node.threads;
+      node.cpuModel = specs.cpuModel || node.cpuModel;
+      node.arch = specs.arch || node.arch;
+      node.syncedAt = snap.at;
+      node.lastLive = { at: snap.at, ...liveMetrics(sys) };
+      frozen++;
+    }
+    if (frozen) await store.save(inv);
     return json({ ok: snap.ok, at: snap.at, error: snap.error || null, systems: snap.systems.length });
   }
 
@@ -226,48 +248,47 @@ export async function handleAdmin(req: Request, path: string) {
     if (snap.mock) return json({ error: "mock mode — configure BESZEL_* in .env first" }, 400);
     if (!snap.ok) return json({ error: snap.error, hint: snap.hint }, 400);
 
-    // a row claims its system by id, and its own name/slug: a relinked row must
-    // not make sync create a second copy of a system that is already tracked,
-    // because two rows sharing a slug are edited as one
-    const existing = new Set<string>();
-    for (const n of inv.nodes) {
-      if (n.id) existing.add(n.id);
-      existing.add(store.slugify(n.slug));
-      existing.add(store.slugify(n.label));
-    }
     const byId = new Map(snap.systems.map((s) => [s.id, s]));
     let added = 0;
     let refreshed = 0;
 
-    // specs are re-derived from the hub every sync. `node.overrides` is absent
-    // on purpose: the operator's values are the one thing a sync never touches.
+    // specs come from the hub every sync; overrides are left untouched
     for (const node of inv.nodes) {
       const d = node.id ? byId.get(node.id)?.details : undefined;
       if (!d) continue;
-      node.cpu = d.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : node.cpu;
-      node.ram = d.memoryBytes ? fmtMem(d.memoryBytes) : node.ram;
-      node.os = d.osName || node.os;
+      const specs = specsFrom(d);
+      node.cpu = specs.cpu || node.cpu;
+      node.ram = specs.ram || node.ram;
+      node.os = specs.os || node.os;
+      node.cores = specs.cores || node.cores;
+      node.threads = specs.threads || node.threads;
+      node.cpuModel = specs.cpuModel || node.cpuModel;
+      node.arch = specs.arch || node.arch;
+      node.syncedAt = snap.at;
+      node.lastLive = { at: snap.at, ...liveMetrics(byId.get(node.id!)!) };
       refreshed++;
     }
 
+    // a linked row claims its system; anything unclaimed imports onto a free slug
+    const linked = new Set(inv.nodes.filter((n) => n.id).map((n) => n.id as string));
+    const taken = new Set(inv.nodes.map((n) => store.slugify(n.slug)));
     for (const s of snap.systems) {
-      if (existing.has(s.id) || existing.has(store.slugify(s.name))) continue;
-      const d = s.details;
+      if (linked.has(s.id)) continue;
+      const base = store.slugify(s.name);
+      let slug = base;
+      for (let i = 2; taken.has(slug); i++) slug = `${base.slice(0, 45)}-${i}`;
+      taken.add(slug);
       inv.nodes.push(
-        store.normalize({
-          id: s.id,
-          label: s.name,
-          slug: store.slugify(s.name),
-          cpu: d?.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : undefined,
-          ram: d?.memoryBytes ? fmtMem(d.memoryBytes) : undefined,
-          os: d?.osName || undefined,
-        }),
+        store.normalize({ id: s.id, label: s.name, slug, ...specsFrom(s.details), syncedAt: snap.at }),
       );
       added++;
     }
 
+    // rows pointing at a system the hub no longer has: link kept, counted
+    const missing = inv.nodes.filter((n) => n.id && !byId.has(n.id)).map((n) => n.slug);
+
     await store.save(inv);
-    return json({ ok: true, added, refreshed, total: inv.nodes.length });
+    return json({ ok: true, added, refreshed, total: inv.nodes.length, missing });
   }
 
   // ---- benchmark runs for one node: list, add, delete
@@ -317,23 +338,24 @@ export async function handleAdmin(req: Request, path: string) {
         ...body,
         slug: prev ? prev.slug : slug,
       });
-      // new system, new hardware: cached specs must not outlive the link (overrides are the operator's).
-      const relinked = (prev?.id || "") !== (merged.id || "");
-      if (relinked) {
-        merged.cpu = undefined;
-        merged.ram = undefined;
-        merged.os = undefined;
-      }
-      // one system belongs to one row, and picking a held one is how two links get swapped.
-      let swappedWith: string | undefined;
-      if (merged.id) {
-        const holder = inv.nodes.find((n, i) => i !== idx && n.id === merged.id);
-        if (holder) {
-          holder.id = prev?.id || undefined;
-          holder.cpu = undefined;
-          holder.ram = undefined;
-          holder.os = undefined;
-          swappedWith = holder.slug;
+      // a new link is read now: specs, frozen reading and date all come from that system; a link that is gone keeps what it had
+      if ((prev?.id || "") !== (merged.id || "")) {
+        const snap = await beszel.snapshot();
+        // freeze the old system's reading before the link moves
+        const old = prev?.id ? snap.systems.find((s) => s.id === prev.id) : null;
+        if (old) merged.lastLive = { at: snap.at, ...liveMetrics(old) };
+        const found = merged.id ? snap.systems.find((s) => s.id === merged.id) : null;
+        if (found) {
+          const specs = specsFrom(found.details);
+          merged.cpu = specs.cpu || merged.cpu;
+          merged.ram = specs.ram || merged.ram;
+          merged.os = specs.os || merged.os;
+          merged.cores = specs.cores || merged.cores;
+          merged.threads = specs.threads || merged.threads;
+          merged.cpuModel = specs.cpuModel || merged.cpuModel;
+          merged.arch = specs.arch || merged.arch;
+          merged.syncedAt = snap.at;
+          merged.lastLive = { at: snap.at, ...liveMetrics(found) };
         }
       }
       // stamp editedAt when an existing note's text actually changed
@@ -346,12 +368,15 @@ export async function handleAdmin(req: Request, path: string) {
       if (idx >= 0) inv.nodes[idx] = merged;
       else inv.nodes.push(merged);
       await store.save(inv);
-      return json({ ok: true, node: merged, ...(swappedWith ? { swappedWith } : {}) });
+      // a currency new to the cache is fetched now, so the roll-up can convert it
+      await fx.ensure(keepCodes());
+      return json({ ok: true, node: merged });
     }
 
     if (req.method === "DELETE") {
       if (idx >= 0) inv.nodes.splice(idx, 1);
       await store.save(inv);
+      fx.setKeep(keepCodes());
       return json({ ok: true });
     }
   }
@@ -368,8 +393,7 @@ export async function handleAdmin(req: Request, path: string) {
   }
 
   // ------------------------------------------------------ beszel onboarding
-  // optional: the operator can do all of this by hand in the hub's PocketBase
-  // panel. Superuser credentials arrive with each request and are never stored.
+  // optional: the same steps can be done by hand in the hub's PocketBase panel; superuser credentials arrive per request and are never stored
   if (path.startsWith("/api/admin/beszel/") && req.method === "POST") {
     const body: any = await req.json().catch(() => ({}));
     if (!beszel.hubUrl()) return json({ error: "BESZEL_URL is not set — point it at your hub first" }, 400);

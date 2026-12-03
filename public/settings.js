@@ -56,7 +56,8 @@ function syncFx() {
   const status = $("#fx-status");
   if (status) {
     const when = FX.at ? fmtWhen(FX.at) : "built-in defaults";
-    const count = FX.codes.length ? ` · ${FX.codes.length} currencies` : "";
+    const used = FX.used?.length || 0;
+    const count = used ? ` · ${used} ${used === 1 ? "currency" : "currencies"} in use` : "";
     status.textContent = !FX.enabled
       ? "fetching disabled (FX=off)"
       : `last fetched ${when}${count}${FX.stale ? " · stale" : ""}`;

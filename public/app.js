@@ -62,14 +62,14 @@ const esc = (s) =>
 
   let running = false;
   let mode = "";
-  // exactly one loop: `raf` is the handle we own, `gen` invalidates callbacks
+  // exactly one loop: `raf` is the owned handle, `gen` invalidates callbacks
   // that were queued before a theme switch or a tab hide
   let raf = 0;
   let gen = 0;
   let lastT = 0;
   let rainAcc = 0;
-  const RAIN_STEP = 0.07;  // seconds per row — the original fixed cadence
-  const MAX_STEP = 0.05;   // a frozen tab resumes with a 50ms step, not a 20-minute jump
+  const RAIN_STEP = 0.07; // seconds per row
+  const MAX_STEP = 0.05; // largest step after a tab resumes
 
   function drawRain(rows) {
     ctx.fillStyle = PALETTE.fade;
@@ -87,7 +87,7 @@ const esc = (s) =>
   }
 
   function drawSnow(dt) {
-    const f60 = dt * 60; // the seeds were tuned as per-frame values at 60fps
+    const f60 = dt * 60; // per-frame value at 60fps
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     ctx.fillStyle = PALETTE.snow;
     ctx.globalAlpha = 0.9;
@@ -107,7 +107,7 @@ const esc = (s) =>
     ctx.globalAlpha = 1;
   }
 
-  /** the only rAF callback: it owns the clock, so no two loops can ever run */
+  /** the only rAF callback: it owns the clock */
   function frame(t) {
     if (!running) return;
     const mine = gen;
@@ -137,7 +137,7 @@ const esc = (s) =>
   }
 
   function start() {
-    // cancel first, then decide: a stale callback must never outlive its theme
+    // cancel first: a stale callback must not outlive its theme
     const wasSnow = mode === "snow";
     stop();
     readPalette();
@@ -153,8 +153,7 @@ const esc = (s) =>
   resize();
   addEventListener("resize", resize, { passive: true });
   document.addEventListener("bsp:theme", start);
-  // a hidden tab stops animating (and stops burning battery); coming back
-  // restarts on a fresh clock instead of catching up in one giant step
+  // a hidden tab stops animating and resumes on a fresh clock
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stop();
     else start();
@@ -180,8 +179,7 @@ const esc = (s) =>
 })();
 
 /* ------------------------------------------------------------------- bars */
-/** CSS-driven meters: a segmented gradient fills the card width. `tip` anchors
- *  a tooltip to the bar rather than the spec row. */
+/** CSS-driven meters: a segmented gradient fills the card width; `tip` anchors the tooltip to the bar */
 function meterRow(k, pct, off = false, tip = "", label = null) {
   const clamp = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   const state = pct == null || off ? " off" : pct >= 90 ? " crit" : pct >= 75 ? " warn" : "";
@@ -212,7 +210,7 @@ function initTips() {
   });
 }
 
-/** attribute-safe for our own tooltip markup: keep <b>/<br>, never a raw quote */
+/** attribute-safe for tooltip markup: keep <b>/<br>, never a raw quote */
 const tipAttr = (s) => String(s).replace(/"/g, "&quot;");
 
 const nf = (n) => Number(n).toLocaleString(LOCALE);
@@ -238,8 +236,7 @@ const fmtSize = (b) => {
   return `${gb % 1 === 0 ? gb : Number(gb.toFixed(1))} GB`;
 };
 
-/** Disk values arrive in GB; whole-GB rounding threw detail away ("0.4 GB" →
- *  "0 GB", 19.49 → "19" while df said 20). Pick the unit that stays honest. */
+/** Disk values arrive in GB: pick the unit that keeps the fraction ("0.4 GB", "19.49 GB"). */
 const fmtGB = (gb) => {
   if (gb == null || !Number.isFinite(Number(gb))) return "—";
   const v = Number(gb);
@@ -295,7 +292,7 @@ const money = (v, cur, { round = false } = {}) => {
   return !sym || sym === cur ? `${body} ${cur}` : sym + body;
 };
 
-const cycleLabel = (c) => ({ monthly: "/mo", quarterly: "/qtr", yearly: "/yr" }[c] || "");
+const cycleLabel = (c) => ({ monthly: "/mo", quarterly: "/qtr", halfyearly: "/6mo", yearly: "/yr", biennial: "/2yr", triennial: "/3yr" }[c] || "");
 
 const uptimeLabel = (days) => {
   if (days == null) return null;
@@ -321,7 +318,7 @@ const matchesSearch = (n, term) =>
 /** one shared bar-chart glyph for both views' beszel links */
 const ICON_GAUGE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.7 9.1a4.9 4.9 0 1 1 8.6 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6 8.3 8.5 4.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="8.5" r="0.85"/></svg>`;
 const ICON_CHEV = '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M4.6 2.6 8 6l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-/** one glyph per spec kind: list view shows this instead of the word */
+/** one glyph per spec kind: list view shows the glyph, not the word */
 const SPEC_ICON = {
   cpu: '<rect x="3" y="3" width="6" height="6" rx="1"/><path d="M4.6 1v2M7.4 1v2M4.6 9v2M7.4 9v2M1 4.6h2M1 7.4h2M9 4.6h2M9 7.4h2"/>',
   ram: '<rect x="1" y="3.4" width="10" height="5.2" rx="1"/><path d="M3 8.6v1.6M5 8.6v1.6M7 8.6v1.6M9 8.6v1.6"/>',
@@ -356,8 +353,7 @@ function renderGrid() {
         : `<div class="loading">no nodes published yet.</div>`;
   } else {
     grid.innerHTML = shown.map(card).join("");
-    // first paint only: a 60s refresh replaces the markup, and re-animating
-    // the rows makes them look like they jump
+    // first paint only: a refresh replaces the markup, and re-animating makes rows jump
     if (FIRST_PAINT) FIRST_PAINT = false;
     else grid.classList.add("stable");
   }
@@ -389,15 +385,19 @@ document.querySelectorAll(".vt").forEach((btn) => {
 
 function card(n, i) {
   const down = n.status === "down";
+  const error = n.status === "error";
   const unknown = n.status === "unknown";
   const alive = n.status === "up";
+  // a frozen reading is drawn exactly like a live one; the pill is what says it is stale
+  const frozen = Boolean(n.frozen);
+  const shown = alive || frozen;
 
   // exact values ride on the bars, not on the spec rows
   const memTotal = n.memTotalBytes || n.ramBytes || 0;
   const memUsed = n.memUsedBytes || 0;
   const memTip = memTotal
-    ? `${fmtSize(alive ? memUsed : null)} used<div class='tip-dim'>${fmtSize(memTotal)} total${
-        alive && memTotal > memUsed ? ` · ~${fmtSize(memTotal - memUsed)} free` : ""
+    ? `${fmtSize(shown ? memUsed : null)} used<div class='tip-dim'>${fmtSize(memTotal)} total${
+        shown && memTotal > memUsed ? ` · ~${fmtSize(memTotal - memUsed)} free` : ""
       }</div>`
     : "";
 
@@ -410,22 +410,20 @@ function card(n, i) {
         swapTotal > swapUsed ? ` · ~${fmtSize(swapTotal - swapUsed)} free` : ""
       }</div>`
     : `no swap reported<div class='tip-dim'>${
-        alive ? "host reports no swap device" : "host offline · last report had no swap"
+        "host reports no swap device"
       }</div>`;
 
-  // same minute-resolution sample, so the 1-min cpu bar and 1-min load
-  // describe the same window
+  // same minute-resolution sample as the cpu bar
   const la = Array.isArray(n.load) ? n.load.map((x) => Number(x) || 0) : null;
   const thr = n.threads || 0;
   const loadPct = la && thr ? (la[0] / thr) * 100 : null;
   const loadTip = la
-    ? `${la[0].toFixed(2)} load<div class='tip-dim'>1m ${la[0].toFixed(2)} · 5m ${la[1].toFixed(
+    ? `${la[0].toFixed(2)} load${thr ? ` · ${thr} threads` : ""}<div class='tip-dim'>1m ${la[0].toFixed(
         2,
-      )} · 15m ${la[2].toFixed(2)}${thr ? ` · ${thr} threads` : ""}</div>`
+      )} · 5m ${la[1].toFixed(2)} · 15m ${la[2].toFixed(2)}</div>`
     : `load not reported<div class='tip-dim'>agent did not send load average</div>`;
 
-  // one tooltip section per volume, root first, so a three-disk box stays
-  // readable
+  // one tooltip section per volume, root first
   const vol =
     Array.isArray(n.disks) && n.disks.length
       ? n.disks
@@ -450,8 +448,7 @@ function card(n, i) {
     : n.diskPct != null
       ? `${Number(n.diskPct).toFixed(1)}% used<div class='tip-dim'>capacity not reported</div>`
       : "";
-  // the cpu spec is the one row worth hovering: "1 vCPU / 1 thr" says nothing
-  // about the silicon behind it
+  // the cpu spec row is worth hovering: it names the silicon
   const cpuTip = n.cpuModel
     ? `${esc(n.cpuModel)}${
         n.arch ? `<div class='tip-dim'>arch ${esc(n.arch)}</div>` : ""
@@ -502,7 +499,15 @@ function card(n, i) {
                 }</button>`
           : ""
       }
-      <span class="status ${alive ? "up" : down ? "down" : "unknown"}">
+      <span class="status ${alive ? "up" : down ? "down" : error ? "error has-tip" : "unknown"}"${
+        error
+          ? ` data-tip="${tipAttr(
+              `${n.linked ? "no connected beszel system found" : "not connected to beszel"}${
+                n.frozen ? `<div class='tip-dim'>frozen ${fmtWhen(n.frozen)}</div>` : ""
+              }`,
+            )}"`
+          : ""
+      }>
         <span class="dot"></span>${esc(n.status)}
       </span>
     </div>
@@ -521,16 +526,16 @@ function card(n, i) {
     ${specs ? `<dl class="specs">${specs}</dl>` : ""}
     <div class="meters">
       <div class="meter-pair">
-        ${meterRow("cpu", alive ? n.cpuPct : null, !alive)}
+        ${meterRow("cpu", shown ? n.cpuPct : null, !shown)}
         ${meterRow(
           "load",
-          alive ? loadPct : null,
-          !alive || !la,
+          shown ? loadPct : null,
+          !shown || !la,
           loadTip,
-          la && alive ? la[0].toFixed(2) : "n/a",
+          la && shown ? la[0].toFixed(2) : "n/a",
         )}
       </div>
-      ${meterRow("mem", alive ? n.memPct : null, !alive, memTip)}
+      ${meterRow("mem", shown ? n.memPct : null, !shown, memTip)}
       ${meterRow("swap", swapPct, !hasSwap, swapTip, hasSwap ? null : "none")}
       ${meterRow("disk", n.diskPct, false, diskTip)}
     </div>
@@ -539,7 +544,7 @@ function card(n, i) {
 
     <div class="card-foot">
       <span>${[
-        alive && up ? `<span class="dim">up</span> ${up}` : "",
+        shown && up ? `<span class="dim">up</span> ${up}` : "",
         n.owned ? `<span class="dim">owned</span> ${esc(n.owned)}` : "",
         renewal,
       ]
@@ -547,8 +552,7 @@ function card(n, i) {
         .join(" · ")}</span>
       <span>${price}</span>
       ${
-        // the foot row is only a row in list view; the purpose follows the
-        // footer there instead of sitting above the specs
+        // the foot row exists in list view only; the purpose follows the footer there
         n.purpose ? `<span class="purpose-inline">// ${esc(n.purpose)}</span>` : ""
       }
     </div>
@@ -557,7 +561,7 @@ function card(n, i) {
       AUTHED && n.beszelUrl
         ? `<div class="card-foot" style="border:0;margin-top:9px;padding-top:0">
              <a class="jump" href="${esc(n.beszelUrl)}" target="_blank" rel="noopener">${ICON_CHART} charts on beszel</a>
-             ${alive ? `<span class="dim">${esc(n.location || "")}</span>` : ""}
+             ${shown ? `<span class="dim">${esc(n.location || "")}</span>` : ""}
            </div>`
         : ""
     }
@@ -570,7 +574,7 @@ function renderReadout(t) {
   // one converted figure on top, the currencies that made it in the tooltip
   const conv = t.converted;
   const single = CURRENCY.mode === "single" && conv && spend.length > 1;
-  // one line per contributing currency; zero rows are noise, the base is the tile
+  // one line per contributing currency; the base is the tile
   const spendTip = single
     ? spend
         .filter(([, v]) => v > 0)
@@ -639,7 +643,7 @@ function outlet(summary) {
     window.bspTheme.apply(theme, summary.meta?.themeFx);
   }
 
-  // only overwrite when there is something to show, so the line never blanks out
+  // only overwrite when there is something to show
   const tag = summary.meta?.tagline?.trim();
   if (tag) $("#tagline").textContent = tag;
   renderGrid();
@@ -683,7 +687,7 @@ window.addEventListener("resize", () => {
 });
 
 function yabsRunHtml(run) {
-  // raw report, exactly as pasted — nobody needs it re-formatted
+  // raw report, exactly as pasted
   return `<pre class="yabs-raw">${esc(run.raw || "")}</pre>`;
 }
 
