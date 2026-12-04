@@ -280,5 +280,10 @@ footer { padding: 44px 0 60px; }
   body { font-size: 14px; }
   /* long single-line commands wrap on a phone rather than scroll sideways */
   .oneline-wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .nav { padding: 16px 0; }
+  .nav { padding: 16px 0; flex-wrap: wrap; row-gap: 10px; }
+  /* brand + links don't fit side by side on a phone: shrink the brand and let
+     the links drop to their own row whole, instead of wrapping mid-button */
+  .brand { font-size: 16px; gap: 10px; }
+  .brand-mark { width: 32px; height: 32px; }
+  .nav-links { gap: 14px; white-space: nowrap; }
 }
