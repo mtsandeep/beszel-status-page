@@ -67,8 +67,11 @@
               aria-label="filter nodes by name or beszel system"
             />
             <span id="node-count" class="dim small"></span>
+            <select id="group-pick" class="node-pick" aria-label="show one group" hidden></select>
             <select id="node-pick" class="node-pick" aria-label="pick a node to edit"></select>
           </div>
+          <!-- the list is one alphabetical run; this names a group while one is picked from the dropdown above -->
+          <div id="group-head" class="group-head" hidden></div>
           <div id="nodes"></div>
         </div>
       </section>

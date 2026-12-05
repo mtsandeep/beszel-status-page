@@ -1,6 +1,6 @@
 /* beszel-status-page — operator console */
 
-import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
+import { $, esc, toast, api, confirmModal, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
 import { fmtWhen, fmtTime } from "./locale.js";
 
 /** ISO 4217 codes from the runtime */
@@ -10,20 +10,38 @@ let STATE = null;
 let NODE_FILTER = "";
 /** slug picked from the fleet dropdown; "" means every node */
 let NODE_PICK = "";
+/** group picked from the group dropdown; "" means every group */
+let GROUP_PICK = "";
 
-/** hide node forms that the dropdown or the search box rules out */
+const groupsOf = () => STATE?.groups || [];
+const groupById = (id) => groupsOf().find((g) => g.id === id);
+
+/** hide node forms that the dropdowns or the search box rule out */
 function applyNodeFilter() {
   const forms = [...document.querySelectorAll(".nodeform")];
   let shown = 0;
   forms.forEach((f) => {
     const hay = (f.dataset.search || f.dataset.label || "").toLowerCase();
     const picked = !NODE_PICK || f.dataset.slug === NODE_PICK;
-    const hit = picked && (!NODE_FILTER || hay.includes(NODE_FILTER));
+    const node = (STATE?.inventory?.nodes || []).find((x) => x.slug === f.dataset.slug);
+    const inGroup = !GROUP_PICK || Boolean(node?.groups?.includes(GROUP_PICK));
+    const hit = picked && inGroup && (!NODE_FILTER || hay.includes(NODE_FILTER));
     f.style.display = hit ? "" : "none";
     if (hit) shown++;
   });
+  // the forms are one alphabetical list; a heading appears only while one group is picked, naming it
+  const head = $("#group-head");
+  if (head) {
+    const group = groupById(GROUP_PICK);
+    head.hidden = !group;
+    head.innerHTML = group
+      ? `${ICON_GROUP}<span class="group-name">${esc(group.name)}</span>${
+          group.visibility === "private" ? `<span class="group-priv">private</span>` : ""
+        }<span class="group-count">${shown} node${shown === 1 ? "" : "s"}</span>`
+      : "";
+  }
   const el = $("#node-count");
-  if (el) el.textContent = NODE_PICK || NODE_FILTER ? `${shown} of ${forms.length}` : "";
+  if (el) el.textContent = NODE_PICK || GROUP_PICK || NODE_FILTER ? `${shown} of ${forms.length}` : "";
 }
 
 $("#node-search")?.addEventListener("input", (e) => {
@@ -31,19 +49,54 @@ $("#node-search")?.addEventListener("input", (e) => {
   applyNodeFilter();
 });
 
+const byText = (key) => (a, b) => key(a).localeCompare(key(b), undefined, { sensitivity: "base" });
+/** the fleet's one order, alphabetical — the list reads by label, its dropdown by the name it shows
+ *  (the hub's, when there is one). Groups are a label on a node's form and a filter in the group
+ *  dropdown, not an order */
+const byLabel = byText((n) => n.label);
+const byPickerName = byText((n) => systemNameOf(n) || n.label);
+
 /** the fleet dropdown: one node at a time, without hunting down the list */
 function fillPicker(nodes) {
   const sel = $("#node-pick");
   if (!sel) return;
-  sel.innerHTML =
-    `<option value="">all nodes (${nodes.length})</option>` +
-    // the hub's name for the row; a row with no system can only show its label
-    nodes.map((n) => `<option value="${esc(n.slug)}">${esc(systemNameOf(n) || n.label)}</option>`).join("");
+  // the hub's name for the row; a row with no system can only show its label
+  const option = (n) => `<option value="${esc(n.slug)}">${esc(systemNameOf(n) || n.label)}</option>`;
+  sel.innerHTML = `<option value="">all nodes (${nodes.length})</option>` + [...nodes].sort(byPickerName).map(option).join("");
   sel.value = NODE_PICK;
 }
 
+/** the group dropdown: one entry per group, with how many nodes sit in it */
+function fillGroupPicker() {
+  const sel = $("#group-pick");
+  if (!sel) return;
+  const groups = groupsOf();
+  const nodes = STATE.inventory.nodes || [];
+  if (!groups.length || !groupById(GROUP_PICK)) GROUP_PICK = "";
+  sel.hidden = !groups.length;
+  sel.innerHTML =
+    `<option value="">all groups (${groups.length})</option>` +
+    groups
+      .map((g) => {
+        const count = nodes.filter((n) => (n.groups || []).includes(g.id)).length;
+        return `<option value="${esc(g.id)}">${esc(g.name)}${g.visibility === "private" ? " · private" : ""} (${count})</option>`;
+      })
+      .join("");
+  sel.value = GROUP_PICK;
+}
+
+$("#group-pick")?.addEventListener("change", (e) => {
+  GROUP_PICK = e.target.value;
+  // one narrowing at a time: a group and a single node from another would leave nothing to show
+  NODE_PICK = "";
+  if ($("#node-pick")) $("#node-pick").value = "";
+  applyNodeFilter();
+});
+
 $("#node-pick")?.addEventListener("change", (e) => {
   NODE_PICK = e.target.value;
+  GROUP_PICK = "";
+  if ($("#group-pick")) $("#group-pick").value = "";
   applyNodeFilter();
   if (!NODE_PICK) return;
   const form = document.querySelector(`.nodeform[data-slug="${NODE_PICK.replace(/"/g, '\\"')}"]`);
@@ -52,39 +105,6 @@ $("#node-pick")?.addEventListener("change", (e) => {
   form.classList.add("picked");
   setTimeout(() => form.classList.remove("picked"), 1600);
 });
-
-/** promise-based confirm dialog — resolves true only on an explicit confirm */
-const confirmModal = ({ title = "are you sure?", message = "", okLabel = "delete" } = {}) =>
-  new Promise((resolve) => {
-    const wrap = $("#modal");
-    const ok = wrap.querySelector('[data-modal="ok"]');
-    $("#modal-title").textContent = title;
-    $("#modal-body").textContent = message;
-    ok.textContent = okLabel;
-    wrap.hidden = false;
-    requestAnimationFrame(() => wrap.classList.add("open"));
-
-    const close = (val) => {
-      wrap.classList.remove("open");
-      setTimeout(() => (wrap.hidden = true), 160);
-      wrap.removeEventListener("click", onClick);
-      document.removeEventListener("keydown", onKey);
-      resolve(val);
-    };
-    const onClick = (e) => {
-      const role = e.target.closest("[data-modal]")?.dataset.modal;
-      if (role === "ok") close(true);
-      else if (role === "cancel" || e.target === wrap) close(false);
-    };
-    const onKey = (e) => {
-      if (e.key === "Escape") close(false);
-      else if (e.key === "Enter") close(true);
-    };
-    wrap.addEventListener("click", onClick);
-    document.addEventListener("keydown", onKey);
-    // default focus goes to cancel, never to the destructive button
-    wrap.querySelector('[data-modal="cancel"]').focus();
-  });
 
 bindLogin(loadState);
 bindLogout();
@@ -96,10 +116,26 @@ async function loadState() {
   if (!STATE || STATE.error) return;
   showConsole();
   renderLink();
+  fillGroupPicker();
   renderNodes();
 }
 
 const ICON_EXT = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7 2.2h3.4V5.6M10.4 2.2 5 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_GROUP = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 3.3a.9.9 0 0 1 .9-.9h2.4l1.1 1.2h3.9a.9.9 0 0 1 .9.9v4.3a.9.9 0 0 1-.9.9H2.3a.9.9 0 0 1-.9-.9Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+const ICON_LOCK = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="2.6" y="5.4" width="6.8" height="4.4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4.2 5.4V4a1.8 1.8 0 0 1 3.6 0v1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`;
+
+/* ----------------------------------------------------------------- groups */
+/** a node's groups as chips for its form header: a label here, not a control */
+function groupChips(node) {
+  return (node.groups || [])
+    .map((id) => groupById(id))
+    .filter(Boolean)
+    .map((g) => {
+      const priv = g.visibility === "private";
+      return `<span class="group-chip${priv ? " private" : ""}" title="${priv ? "private" : "public"} group">${priv ? ICON_LOCK : ICON_GROUP}${esc(g.name)}</span>`;
+    })
+    .join("");
+}
 
 /** the hub address, linked when known */
 const hubLink = (url) =>
@@ -427,6 +463,8 @@ function keepDirty() {
         ]),
       );
       form.querySelectorAll("[data-ov]").forEach((el) => fields.push(["o", el.dataset.ov, el.value]));
+      // a tick is a half-made change like any typed value
+      form.querySelectorAll("[data-group]").forEach((el) => fields.push(["g", el.dataset.group, el.checked]));
     }
     // a half-written note is unsaved work whatever the form's dirty flag says
     const draft = form.querySelector(".note-new-text")?.value || "";
@@ -440,9 +478,10 @@ function restoreDirty(keep) {
     const form = document.querySelector(`.nodeform[data-slug="${CSS.escape(slug)}"]`);
     if (!form) return;
     fields.forEach(([kind, key, val]) => {
-      const el = form.querySelector(`[data-${kind === "o" ? "ov" : "key"}="${CSS.escape(key)}"]`);
+      const attr = kind === "o" ? "ov" : kind === "g" ? "group" : "key";
+      const el = form.querySelector(`[data-${attr}="${CSS.escape(key)}"]`);
       if (!el) return;
-      if (kind === "c") el.checked = Boolean(val);
+      if (kind === "c" || kind === "g") el.checked = Boolean(val);
       else el.value = val;
     });
     if (draft) {
@@ -464,8 +503,12 @@ function renderNodes() {
 
   fillPicker(nodes);
 
-  wrap.innerHTML = nodes
-    .map((n, i) => {
+  // one alphabetical list; the group dropdown narrows it, and names the group while it does
+  let seq = 0;
+  wrap.innerHTML = [...nodes]
+    .sort(byLabel)
+    .map((n) => {
+      const i = seq++;
       const l = liveFor(n);
       // the saved link, not the live match: this is what the header names
       const linked = ((STATE.live && STATE.live.systems) || []).find((x) => x.id === n.id);
@@ -486,10 +529,10 @@ function renderNodes() {
 
       const sysName = systemNameOf(n);
       return `<form class="nodeform" data-slug="${esc(n.slug)}" data-search="${esc(
-        `${n.label} ${n.slug} ${sysName}`,
+        `${n.label} ${n.slug} ${sysName} ${(n.groups || []).map(groupById).filter(Boolean).map((g) => g.name).join(" ")}`,
       )}">
         <div class="nf-head">
-          <span class="nf-title">${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span></span>
+          <span class="nf-title">${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span>${groupChips(n)}</span>
           ${
             l
               ? `<span class="status ${l.status === "up" ? "up" : l.status === "down" ? "down" : "unknown"}"><span class="dot"></span>${esc(
@@ -534,6 +577,21 @@ function renderNodes() {
                 )
                 .join("")}
             </select>
+          </div>
+          <div class="field wide">
+            <label>groups</label>
+            ${
+              groupsOf().length
+                ? `<div class="grouppick">${groupsOf()
+                    .map((g) => {
+                      const priv = g.visibility === "private";
+                      return `<label class="gp${priv ? " private" : ""}"><input type="checkbox" data-group="${esc(g.id)}" ${
+                        (n.groups || []).includes(g.id) ? "checked" : ""
+                      } /><span>${esc(g.name)}</span>${priv ? `<span class="gp-priv">private</span>` : ""}</label>`;
+                    })
+                    .join("")}</div>`
+                : `<span class="settings-hint">no groups yet — add one in the groups panel above.</span>`
+            }
           </div>
           <div class="field wide">
             ${specPanel(n, l)}
@@ -604,13 +662,15 @@ function renderNodes() {
         if (val) overrides[el.dataset.ov] = val;
       });
       out.overrides = overrides;
+      // every group ticked, sent even when there are none: an empty list clears them
+      out.groups = [...form.querySelectorAll("[data-group]:checked")].map((el) => el.dataset.group);
       // notes save through their own buttons; the form omits them and the server keeps the stored array
       return out;
     };
 
     // only the fields "save" writes raise the flag; notes and benchmarks save through their own buttons
     form.addEventListener("input", (e) => {
-      if (e.target.closest("[data-key], [data-ov]")) form.classList.add("dirty");
+      if (e.target.closest("[data-key], [data-ov], [data-group]")) form.classList.add("dirty");
     });
 
     const specToggle = form.querySelector('[data-act="toggle-specs"]');

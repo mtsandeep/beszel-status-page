@@ -6,7 +6,7 @@ import * as yabs from "../yabs.ts";
 import { isAdmin } from "../auth.ts";
 import { json, safeDecode } from "../http.ts";
 import { BESZEL_PROJECT_URL, DEFAULT_THEME, THEME_FX, isTheme } from "../config.ts";
-import { buildTotals, matchLive, publicNode } from "../view.ts";
+import { buildTotals, matchLive, publicNode, visibleGroups } from "../view.ts";
 import { mockInventory } from "../mock.ts";
 import type { Node } from "../store.ts";
 
@@ -29,9 +29,12 @@ export async function handlePublic(req: Request, path: string) {
     // alphabetical everywhere the inventory is read
     const visible = source.filter((n) => !n.hidden).sort(byLabel);
     const show = inv.meta.public;
+    // a private group is the operator's: a visitor gets the public ones, and a node that sits
+    // only in private groups arrives ungrouped
+    const groups = visibleGroups(inv.meta.groups, authed);
     const yabsCounts = await yabs.countBySlug();
     const nodes = visible.map((n) =>
-      publicNode(n, matchLive(n, snap.systems), beszel.hubUrl(), authed, yabsCounts[n.slug] || 0, show),
+      publicNode(n, matchLive(n, snap.systems), beszel.hubUrl(), authed, yabsCounts[n.slug] || 0, show, inv.meta.groups),
     );
 
     return json({
@@ -59,6 +62,8 @@ export async function handlePublic(req: Request, path: string) {
         base: inv.meta.currency.base,
         rates: table,
       }),
+      // in the order the console lists them
+      groups,
       nodes,
     });
   }

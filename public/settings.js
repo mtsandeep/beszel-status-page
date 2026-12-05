@@ -1,6 +1,6 @@
-/* beszel-status-page — /admin/settings: title, tagline, theme, logo, visibility */
+/* beszel-status-page — /admin/settings: title, tagline, theme, logo, visibility, groups */
 
-import { $, esc, toast, api, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
+import { $, esc, toast, api, confirmModal, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
 import { fmtWhen } from "./locale.js";
 import "./onboard.js";
 
@@ -297,8 +297,105 @@ async function load() {
   showConsole();
   fill(res);
   loadFx();
+  loadGroups();
   preview();
 }
+
+/* ----------------------------------------------------------------- groups */
+const ICON_GROUP = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 3.3a.9.9 0 0 1 .9-.9h2.4l1.1 1.2h3.9a.9.9 0 0 1 .9.9v4.3a.9.9 0 0 1-.9.9H2.3a.9.9 0 0 1-.9-.9Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+
+/** the fleet's groups, each with how many nodes sit in it */
+let GROUPS = [];
+
+async function loadGroups() {
+  const res = await api("/api/admin/groups");
+  if (!res || res.error) return;
+  GROUPS = res.groups || [];
+  renderGroups();
+}
+
+/** a row per group, saved as soon as one of its fields changes, and the add row. A node is put
+ *  into its groups from its own form in the console; nothing is staged here, so there is no revert */
+function renderGroups() {
+  const wrap = $("#groups");
+  wrap.innerHTML = GROUPS.length
+    ? GROUPS.map((g) => `<div class="groupform" data-id="${esc(g.id)}">
+            ${ICON_GROUP}
+            <input class="g-name" data-gk="name" value="${esc(g.name)}" maxlength="40" aria-label="group name" />
+            <select class="node-pick" data-gk="visibility" aria-label="group visibility">
+              <option value="private" ${g.visibility === "private" ? "selected" : ""}>private</option>
+              <option value="public" ${g.visibility === "public" ? "selected" : ""}>public</option>
+            </select>
+            <span class="dim small g-count">${g.count} node${g.count === 1 ? "" : "s"}</span>
+            <button type="button" class="btn danger" data-act="del-group">del</button>
+          </div>`).join("")
+    : `<p class="small dim">no groups yet — add one below, then tick it on the form of each node that belongs to it.</p>`;
+
+  wrap.querySelectorAll(".groupform").forEach((row) => {
+    const id = row.dataset.id;
+    const group = () => GROUPS.find((g) => g.id === id);
+    const name = row.querySelector('[data-gk="name"]');
+    row.querySelector('[data-gk="visibility"]').addEventListener("change", (e) => putGroup(id, { visibility: e.target.value }));
+    // a name is committed when its box is left, or on enter — and enter commits from here: a box
+    // left by script does not always fire `change`, and the rename would quietly be dropped
+    let sent = "";
+    const commit = () => {
+      const value = name.value.trim();
+      if (value === (group()?.name ?? "") || value === sent) return;
+      sent = value;
+      putGroup(id, { name: name.value });
+    };
+    name.addEventListener("change", commit);
+    name.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      name.blur();
+      commit();
+    });
+    row.querySelector('[data-act="del-group"]').addEventListener("click", async () => {
+      const count = group()?.count ?? 0;
+      const ok = await confirmModal({
+        title: "delete group?",
+        message: `“${group()?.name || id}” will be removed.${count ? ` Its ${count} node${count === 1 ? " stays" : "s stay"}, ungrouped.` : ""}`,
+        okLabel: "delete group",
+      });
+      if (!ok) return;
+      const res = await api(`/api/admin/group/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.error) return toast(res.error);
+      toast("group deleted");
+      await loadGroups();
+    });
+  });
+}
+
+/** one group's change; the panel is re-drawn from what the server kept, so a refused save falls back */
+async function putGroup(id, body) {
+  const res = await api(`/api/admin/group/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) });
+  toast(res.error || "group saved");
+  await loadGroups();
+}
+
+async function addGroup() {
+  const input = $("#group-name");
+  const name = input.value.trim();
+  if (!name) return input.focus();
+  const res = await api("/api/admin/groups", {
+    method: "POST",
+    body: JSON.stringify({ name, visibility: $("#group-visibility").value }),
+  });
+  if (res.error) return toast(res.error);
+  input.value = "";
+  toast("group added — tick it on the form of each node that belongs to it");
+  await loadGroups();
+}
+
+$("#group-add-btn")?.addEventListener("click", addGroup);
+$("#group-name")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addGroup();
+  }
+});
 
 $("#set-theme").addEventListener("change", preview);
 $("#logo-auto").addEventListener("change", () => {

@@ -20,7 +20,8 @@
       "base": "USD",
       "auto": true,
       "rates": {}
-    }
+    },
+    "groups": []
   },
   "nodes": [
     {

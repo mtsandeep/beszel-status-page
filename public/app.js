@@ -179,14 +179,15 @@ const esc = (s) =>
 })();
 
 /* ------------------------------------------------------------------- bars */
-/** CSS-driven meters: a segmented gradient fills the card width; `tip` anchors the tooltip to the bar */
+/** CSS-driven meters: a segmented gradient fills the card width; `tip` anchors the tooltip to the bar.
+ *  A null `k` leaves the label out — the table has a column header instead */
 function meterRow(k, pct, off = false, tip = "", label = null) {
   const clamp = pct == null ? 0 : Math.max(0, Math.min(100, pct));
   const state = pct == null || off ? " off" : pct >= 90 ? " crit" : pct >= 75 ? " warn" : "";
   // data-tip is markup once the tooltip library reads it back, so the whole string is escaped into the attribute
   const attribute = tip ? ` data-tip="${esc(tip)}"` : "";
   return `<div class="meter${state}${tip ? " has-tip" : ""}"${attribute}>
-    <span class="meter-k">${k}</span>
+    ${k == null ? "" : `<span class="meter-k">${k}</span>`}
     <span class="meter-track"><i style="width:${clamp.toFixed(1)}%"></i></span>
     <span class="meter-v">${label ?? (pct == null ? "—" : pct.toFixed(0) + "%")}</span>
   </div>`;
@@ -250,13 +251,14 @@ const fmtGB = (gb) => {
   return `${Math.round(v * 1024 * 1024)} KB`;
 };
 
-/** "160 GB NVMe" -> 160 (as GB); returns null when unparseable */
-function declaredGB(s) {
-  const m = String(s || "").match(/([\d.]+)\s*(tb|gb|mb)/i);
+/** the number a spec line names: "2 vCPU / 2 thr" → 2, "512 MB" → 0.5, "1 TB" → 1024. The same
+ *  reading the server takes for its totals (src/format.ts); null when there is no number */
+function specNumber(spec) {
+  const m = String(spec || "").match(/([\d.]+)\s*(tb|gb|mb)?/i);
   if (!m) return null;
   const v = Number(m[1]);
-  const u = m[2].toLowerCase();
-  return u === "tb" ? v * 1024 : u === "mb" ? v / 1024 : v;
+  const unit = (m[2] || "").toLowerCase();
+  return unit === "tb" ? v * 1024 : unit === "mb" ? v / 1024 : v;
 }
 
 /** the glyph for a currency code, or null. */
@@ -296,6 +298,9 @@ const money = (v, cur, { round = false } = {}) => {
 };
 
 const cycleLabel = (c) => ({ monthly: "/mo", quarterly: "/qtr", halfyearly: "/6mo", yearly: "/yr", biennial: "/2yr", triennial: "/3yr" }[c] || "");
+/** months in a billing cycle: what a price is divided by to compare it with the others */
+const CYCLE_MONTHS = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12, biennial: 24, triennial: 36 };
+const monthlyCost = (n) => (Number(n.price) || 0) / (CYCLE_MONTHS[n.cycle] || 1);
 
 const uptimeLabel = (days) => {
   if (days == null) return null;
@@ -310,13 +315,36 @@ let LAST = null;
 let SHOW = { pricing: true, renewals: true, plans: true, benchmarks: true };
 /** "single" shows one converted figure, "split" shows one per currency */
 let CURRENCY = { mode: "split", base: "USD" };
+/** the fleet's groups as the server sent them: the public ones for a visitor, all of them for the operator */
+let GROUPS = [];
 let SEARCH = "";
 let VIEW = localStorage.getItem("bsp-view") === "list" ? "list" : "grid";
+/** the problem kinds the fleet is narrowed down to; empty means the whole fleet */
+const PROBLEM_FILTER = new Set();
+/** the grouped layout — one labelled cluster per group. Remembered, like the view */
+let GROUPED = localStorage.getItem("bsp-grouped") === "1";
+/** the group last jumped to: a second click on its chip folds the layout again */
+let FOCUS_GROUP = null;
+/** the table's sort: `{ key, dir }`, or null for the server's own order. Remembered, like the view */
+let SORT = readSort();
 /** true until the fleet has been painted once, so only the first paint animates */
 let FIRST_PAINT = true;
 
+function readSort() {
+  try {
+    const s = JSON.parse(localStorage.getItem("bsp-sort") || "null");
+    return s && typeof s.key === "string" && (s.dir === "asc" || s.dir === "desc") ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 const matchesSearch = (n, term) =>
-  !term || `${n.label} ${n.provider || ""} ${n.plan || ""}`.toLowerCase().includes(term);
+  !term ||
+  `${n.label} ${n.provider || ""} ${n.plan || ""} ${(n.groups || []).map((g) => g.name).join(" ")}`
+    .toLowerCase()
+    .includes(term);
+const matchesProblems = (n) => !PROBLEM_FILTER.size || PROBLEM_FILTER.has(n.status);
 
 /** one shared bar-chart glyph for both views' beszel links */
 const ICON_GAUGE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.7 9.1a4.9 4.9 0 1 1 8.6 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6 8.3 8.5 4.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="6" cy="8.5" r="0.85"/></svg>`;
@@ -361,6 +389,9 @@ const specIcon = (k, family = null) => {
 };
 
 const ICON_CHART = `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true" class="ico-chart"><rect x="0.5" y="5.5" width="2.2" height="4"/><rect x="3.9" y="2" width="2.2" height="7.5"/><rect x="7.3" y="4" width="2.2" height="5.5"/></svg>`;
+const ICON_GROUP = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 3.3a.9.9 0 0 1 .9-.9h2.4l1.1 1.2h3.9a.9.9 0 0 1 .9.9v4.3a.9.9 0 0 1-.9.9H2.3a.9.9 0 0 1-.9-.9Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+const ICON_LOCK = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="2.6" y="5.4" width="6.8" height="4.4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4.2 5.4V4a1.8 1.8 0 0 1 3.6 0v1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`;
+const ICON_X = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.2 3.2 8.8 8.8M8.8 3.2 3.2 8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 /* An empty fleet, as this terminal would show one: a rack with nothing racked and its power light
    still waiting. Drawn with the page's own characters, so every theme recolours it. */
@@ -395,29 +426,133 @@ function emptyState() {
   </div>`;
 }
 
-/** renders the fleet from the last snapshot, honouring the search box + view mode */
+/* ------------------------------------------------------------- the fleet */
+/** the statuses the alert bar lists first; any other one that is not "up" follows them */
+const PROBLEM_FIRST = ["down", "error"];
+const problemRank = (status) => {
+  const at = PROBLEM_FIRST.indexOf(status);
+  return at < 0 ? PROBLEM_FIRST.length : at;
+};
+
+/** the alert bar under the FLEET line: one chip per status that is not "up", each narrowing the
+ *  fleet to its own nodes. Counted over the whole fleet, so a filter never hides what is wrong.
+ *  A kind that has resolved since the last poll leaves the filter by itself. */
+function renderAlerts(all) {
+  const counts = new Map();
+  for (const n of all) if (n.status !== "up") counts.set(n.status, (counts.get(n.status) || 0) + 1);
+  for (const kind of [...PROBLEM_FILTER]) if (!counts.has(kind)) PROBLEM_FILTER.delete(kind);
+
+  const bar = $("#alerts");
+  const kinds = [...counts.keys()].sort((a, b) => problemRank(a) - problemRank(b) || a.localeCompare(b));
+  if (!kinds.length) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  const chips = kinds.map((kind) => {
+    const on = PROBLEM_FILTER.has(kind);
+    return `<button type="button" class="alertchip${PROBLEM_FIRST.includes(kind) ? "" : " other"}" data-problem="${esc(
+      kind,
+    )}" aria-pressed="${on}" title="${on ? "stop showing only these" : "show only these"}"><span class="dot"></span>${counts.get(
+      kind,
+    )} ${esc(kind)}</button>`;
+  });
+  bar.innerHTML =
+    chips.join("") +
+    (PROBLEM_FILTER.size
+      ? `<button type="button" class="alertclear" data-act="clear-problems">clear filter ${ICON_X}</button>`
+      : `<span class="alertnote">click one to show only those</span>`);
+  bar.hidden = false;
+}
+
+/** the clusters of the grouped layout, in the order the inventory lists the groups. A node in
+ *  several groups sits in each of them; whatever belongs to none closes the list */
+function groupSections(shown) {
+  const sections = GROUPS.map((group) => ({
+    group,
+    nodes: shown.filter((n) => (n.groups || []).some((g) => g.id === group.id)),
+  })).filter((s) => s.nodes.length);
+  const loose = shown.filter((n) => !(n.groups || []).length);
+  if (loose.length) sections.push({ group: null, nodes: loose });
+  return sections;
+}
+
+/** a cluster's heading: its name, whether it is private, and how many nodes sit in it */
+function groupHead(s) {
+  const g = s.group;
+  const name = g
+    ? `${ICON_GROUP}<span class="group-name">${esc(g.name)}</span>${
+        g.visibility === "private" ? `<span class="group-priv">${ICON_LOCK}private</span>` : ""
+      }`
+    : `<span class="group-name dim">ungrouped</span>`;
+  return `<div class="group-head">${name}<span class="group-count">${s.nodes.length} node${s.nodes.length === 1 ? "" : "s"}</span></div>`;
+}
+
+/** one chip per group a node sits in. A private one wears the lock, and only an operator ever sees it */
+const groupChips = (n) =>
+  (n.groups || [])
+    .map((g) => {
+      const priv = g.visibility === "private";
+      return `<button type="button" class="group-chip${priv ? " private" : ""}" data-group="${esc(g.id)}" title="group: ${esc(
+        g.name,
+      )}${priv ? " (private)" : ""}" aria-label="cluster the fleet by ${priv ? "private group " : ""}${esc(g.name)}">${
+        priv ? ICON_LOCK : ICON_GROUP
+      }<span class="group-chip-name">${esc(g.name)}</span></button>`;
+    })
+    .join("");
+
+/** renders the fleet from the last snapshot: the search box, the problem filter, the view mode,
+ *  the grouped layout and the table's sort all narrow or order the same list */
 function renderGrid() {
   if (!LAST) return;
   const grid = $("#grid");
   const all = LAST.nodes || [];
-  const shown = all.filter((n) => matchesSearch(n, SEARCH));
+  renderAlerts(all);
 
-  grid.classList.toggle("list", VIEW === "list");
+  const shown = all.filter((n) => matchesSearch(n, SEARCH) && matchesProblems(n));
+  const narrow = Boolean(SEARCH) || PROBLEM_FILTER.size > 0;
+  // clustering needs something to cluster by: with no group in sight the page stays flat
+  const sections = GROUPED && GROUPS.length ? groupSections(shown) : [];
+
+  // the table is about to be rebuilt, and a rebuilt one opens at its left edge: remember how far
+  // along it was, so a sort — or the refresh — does not pull it back from under the pointer
+  const scrolled = grid.querySelector(".table-scroll")?.scrollLeft ?? 0;
 
   if (!shown.length) {
-    grid.innerHTML = SEARCH ? `<div class="loading">no node matches “${esc(SEARCH)}”</div>` : emptyState();
+    const among = [...PROBLEM_FILTER].join(" / ");
+    grid.innerHTML = SEARCH
+      ? `<div class="loading">no node matches “${esc(SEARCH)}”${among ? ` among ${esc(among)} nodes` : ""}</div>`
+      : among
+        ? `<div class="loading">no ${esc(among)} node to show</div>`
+        : emptyState();
+  } else if (VIEW === "list") {
+    grid.innerHTML = tableHtml(sections.length ? sections : null, shown);
   } else {
-    grid.innerHTML = shown.map(card).join("");
     // first paint only: a refresh replaces the markup, and re-animating makes rows jump
-    if (FIRST_PAINT) FIRST_PAINT = false;
-    else grid.classList.add("stable");
+    const cls = FIRST_PAINT ? "grid" : "grid stable";
+    FIRST_PAINT = false;
+    grid.innerHTML = sections.length
+      ? sections
+          .map(
+            (s) => `<section class="group-sec" data-group-section="${esc(s.group?.id ?? "")}">${groupHead(s)}
+          <div class="${cls}">${s.nodes.map(card).join("")}</div></section>`,
+          )
+          .join("")
+      : `<div class="${cls}">${shown.map(card).join("")}</div>`;
   }
+  const box = grid.querySelector(".table-scroll");
+  if (box && scrolled) box.scrollLeft = scrolled;
 
   let badge = "";
   if (LAST.mode === "mock") badge = ` <span class="mode-badge">mock data</span>`;
   if (LAST.mode === "degraded") badge = ` <span class="mode-badge err">beszel offline</span>`;
-  const count = SEARCH ? `${shown.length}/${all.length}` : `${all.length}`;
-  $("#fleet-count").innerHTML = `[${count} node${all.length === 1 ? "" : "s"}]${badge}`;
+  const count = narrow ? `${shown.length}/${all.length}` : `${all.length}`;
+  $("#fleet-count").innerHTML = `[${count} node${all.length === 1 ? "" : "s"}${sections.length ? " · grouped" : ""}]${badge}`;
+
+  const groupBtn = $("#grouped-btn");
+  groupBtn.hidden = !GROUPS.length;
+  groupBtn.classList.toggle("active", GROUPED);
+  groupBtn.setAttribute("aria-pressed", String(GROUPED));
 
   initTips();
 }
@@ -427,21 +562,74 @@ $("#search")?.addEventListener("input", (e) => {
   renderGrid();
 });
 
-document.querySelectorAll(".vt").forEach((btn) => {
+document.querySelectorAll(".viewtoggle .vt[data-view]").forEach((btn) => {
   btn.classList.toggle("active", btn.dataset.view === VIEW);
   btn.addEventListener("click", () => {
     VIEW = btn.dataset.view;
     localStorage.setItem("bsp-view", VIEW);
-    document.querySelectorAll(".vt").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".vt[data-view]").forEach((b) => b.classList.toggle("active", b === btn));
     renderGrid();
   });
 });
 
+$("#grouped-btn")?.addEventListener("click", () => {
+  GROUPED = !GROUPED;
+  FOCUS_GROUP = null;
+  localStorage.setItem("bsp-grouped", GROUPED ? "1" : "0");
+  renderGrid();
+});
 
-function card(n, i) {
+/** a group chip: cluster the page by group and jump to that group. The group already in focus
+ *  folds the layout back, so a chip is a toggle for the group you are looking at */
+function focusGroup(id) {
+  const fold = GROUPED && FOCUS_GROUP === id && GROUPS.length > 0;
+  GROUPED = !fold;
+  FOCUS_GROUP = fold ? null : id;
+  localStorage.setItem("bsp-grouped", GROUPED ? "1" : "0");
+  renderGrid();
+  if (fold) return;
+  // looked up after the paint: the cluster was only just built
+  const section = document.querySelector(`[data-group-section="${CSS.escape(id)}"]`);
+  if (!section) return;
+  // a glide, unless the visitor has asked for no motion
+  section.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const head = section.querySelector(".group-head");
+  head.classList.add("picked");
+  setTimeout(() => head.classList.remove("picked"), 1600);
+}
+
+/* the fleet's controls: alert chips, group chips, sort headers. Clicks are delegated, because
+   every refresh rebuilds the markup they sit in */
+document.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-problem]");
+  if (chip) {
+    const kind = chip.dataset.problem;
+    if (PROBLEM_FILTER.has(kind)) PROBLEM_FILTER.delete(kind);
+    else PROBLEM_FILTER.add(kind);
+    return renderGrid();
+  }
+  if (e.target.closest('[data-act="clear-problems"]')) {
+    PROBLEM_FILTER.clear();
+    return renderGrid();
+  }
+  const group = e.target.closest("[data-group]");
+  if (group) return focusGroup(group.dataset.group);
+
+  const th = e.target.closest("[data-sort]");
+  if (th) {
+    const key = th.dataset.sort;
+    SORT = !SORT || SORT.key !== key ? { key, dir: "asc" } : SORT.dir === "asc" ? { key, dir: "desc" } : null;
+    localStorage.setItem("bsp-sort", JSON.stringify(SORT));
+    return renderGrid();
+  }
+});
+
+
+/** everything a node's card or table row shows beyond its plain fields: the derived numbers and
+ *  the tooltips that explain them. One function, so the two views cannot drift apart */
+function nodeFacts(n) {
   const down = n.status === "down";
   const error = n.status === "error";
-  const unknown = n.status === "unknown";
   const alive = n.status === "up";
   // a frozen reading is drawn exactly like a live one; the pill is what says it is stale
   const frozen = Boolean(n.frozen);
@@ -510,6 +698,75 @@ function card(n, i) {
       }`
     : "";
 
+  // the countdown on its own, and how urgent it reads. The card spells the word out; the table has a header for it
+  const renewIn = n.daysToRenewal == null ? null : n.daysToRenewal <= 0 ? "due" : `T-${n.daysToRenewal}d`;
+  const renewClass = n.daysToRenewal == null ? "" : n.daysToRenewal <= 7 ? "crit" : n.daysToRenewal <= 30 ? "warn" : "";
+  const renewal = !SHOW.renewals
+    ? ""
+    : renewIn == null
+      ? `<span class="renew">renewal --</span>`
+      : `<span class="renew ${renewClass}">renew ${renewIn}</span>`;
+
+  const price = n.price != null ? `<span class="price">${money(n.price, n.currency)}<span class="cyc">${cycleLabel(n.cycle)}</span></span>` : "";
+
+  const up = uptimeLabel(n.uptimeDays);
+
+  // why there is no live reading, and when the one on show was taken
+  const statusTip = error
+    ? `${n.linked ? "no connected beszel system found" : "not connected to beszel"}${
+        frozen ? `<div class='tip-dim'>frozen ${esc(fmtWhen(n.frozen))}</div>` : ""
+      }`
+    : "";
+
+  return {
+    down,
+    error,
+    alive,
+    frozen,
+    shown,
+    memTip,
+    swapTotal,
+    swapUsed,
+    swapPct,
+    hasSwap,
+    swapTip,
+    la,
+    loadPct,
+    loadTip,
+    diskTip,
+    cpuTip,
+    renewal,
+    renewIn,
+    renewClass,
+    price,
+    up,
+    statusTip,
+  };
+}
+
+/** the status pill. An error explains itself on hover; with `uptime` set, so does a running node —
+ *  for a table too narrow to keep its uptime column */
+function statusPill(n, f, uptime = false) {
+  const cls = f.alive ? "up" : f.down ? "down" : f.error ? "error" : "unknown";
+  const tip = f.statusTip || (uptime && f.alive && f.shown && f.up ? `up ${f.up}` : "");
+  return `<span class="status ${cls}${tip ? " has-tip" : ""}"${tip ? ` data-tip="${esc(tip)}"` : ""}>
+        <span class="dot"></span>${esc(n.status)}
+      </span>`;
+}
+
+/** the benchmark button, for a node that has public runs */
+const yabsButton = (n) =>
+  n.yabsId
+    ? `<button type="button" class="yabs-mini" data-yabs-id="${esc(n.yabsId)}" data-yabs-label="${esc(n.label)}"
+                title="yabs benchmarks" aria-label="yabs benchmarks">${ICON_GAUGE}${
+                  n.yabsCount > 1 ? `<span class="count">${n.yabsCount}</span>` : ""
+                }</button>`
+    : "";
+
+function card(n, i) {
+  const f = nodeFacts(n);
+  const { down, shown, la, loadPct, loadTip, memTip, swapPct, hasSwap, swapTip, diskTip, cpuTip, renewal, price, up } = f;
+
   // grouped in a div so the glyph and its value stay together when the row wraps
   const spec = (k, label, val, tip = "", family = null) =>
     val
@@ -528,47 +785,13 @@ function card(n, i) {
     spec("os", "os", n.os, "", n.osFamily),
   ].join("");
 
-  const renewal = !SHOW.renewals
-    ? ""
-    : n.daysToRenewal == null
-      ? `<span class="renew">renewal --</span>`
-      : `<span class="renew ${n.daysToRenewal <= 7 ? "crit" : n.daysToRenewal <= 30 ? "warn" : ""}">renew ${
-          n.daysToRenewal <= 0 ? "due" : "T-" + n.daysToRenewal + "d"
-        }</span>`;
-
-  const price = n.price != null ? `<span class="price">${money(n.price, n.currency)}<span class="cyc">${cycleLabel(n.cycle)}</span></span>` : "";
-
-  const up = uptimeLabel(n.uptimeDays);
-
   return `<article class="card ${down ? "down" : ""}" style="animation-delay:${i * 45}ms">
     <div class="card-top">
       <span class="card-name" title="${esc(n.label)}">${esc(n.label)}</span>
-      ${
-        AUTHED && n.beszelUrl
-          ? `<a class="hub-mini" href="${esc(n.beszelUrl)}" target="_blank" rel="noopener"
-                title="charts on beszel" aria-label="charts on beszel">${ICON_CHART}</a>`
-          : ""
-      }
-      ${
-        n.yabsId
-          ? `<button type="button" class="yabs-mini" data-yabs-id="${esc(n.yabsId)}" data-yabs-label="${esc(n.label)}"
-                title="yabs benchmarks" aria-label="yabs benchmarks">${ICON_GAUGE}${
-                  n.yabsCount > 1 ? `<span class="count">${n.yabsCount}</span>` : ""
-                }</button>`
-          : ""
-      }
-      <span class="status ${alive ? "up" : down ? "down" : error ? "error has-tip" : "unknown"}"${
-        error
-          ? ` data-tip="${esc(
-              `${n.linked ? "no connected beszel system found" : "not connected to beszel"}${
-                n.frozen ? `<div class='tip-dim'>frozen ${esc(fmtWhen(n.frozen))}</div>` : ""
-              }`,
-            )}"`
-          : ""
-      }>
-        <span class="dot"></span>${esc(n.status)}
-      </span>
+      ${yabsButton(n)}
+      ${statusPill(n, f)}
     </div>
+    ${n.groups?.length ? `<div class="card-groups">${groupChips(n)}</div>` : ""}
 
     ${
       SHOW.plans
@@ -609,10 +832,6 @@ function card(n, i) {
         .filter(Boolean)
         .join(" · ")}</span>
       <span>${price}</span>
-      ${
-        // the foot row exists in list view only; the purpose follows the footer there
-        n.purpose ? `<span class="purpose-inline">// ${esc(n.purpose)}</span>` : ""
-      }
     </div>
 
     ${
@@ -626,19 +845,222 @@ function card(n, i) {
   </article>`;
 }
 
+/* ------------------------------------------------------------- table view */
+/** what a node is in the status column: the faults first, then whatever else is not "up", then "up" */
+const statusRank = (n) => (n.status === "down" ? 0 : n.status === "error" ? 1 : n.status === "up" ? 3 : 2);
+const BLANK = `<span class="dim">—</span>`;
+/** the muted second line of a tooltip */
+const tipDim = (text) => `<div class='tip-dim'>${text}</div>`;
+/** text that explains itself on hover */
+const tipped = (text, tip) => (tip ? `<span class="spec-tip" data-tip="${esc(tip)}">${esc(text)}</span>` : esc(text));
+/** text kept to one line. `more` is a tooltip's extra line; without one the full text is a plain title */
+const clip = (text, more = "") =>
+  more
+    ? `<span class="cell-clip has-tip" data-tip="${esc(esc(text) + more)}">${esc(text)}</span>`
+    : `<span class="cell-clip" title="${esc(text)}">${esc(text)}</span>`;
+
+/** the table's columns, in order. `when` drops a column the operator has not published, or one
+ *  with nothing to show; `sort` reads a node; `cell` paints the inside of the cell from the node
+ *  and its facts. What the card gives a row of its own — load, swap, network, how long a box has
+ *  been owned — rides in the tooltip of the column it belongs to, so no column is lost, only de-cluttered. */
+const COLUMNS = [
+  {
+    key: "node",
+    label: "node",
+    sort: (n) => n.label.toLowerCase(),
+    cell: (n) =>
+      `<span class="card-name" title="${esc(n.label)}">${esc(n.label)}</span>${yabsButton(n)}${
+        AUTHED && n.beszelUrl
+          ? `<a class="hub-mini" href="${esc(n.beszelUrl)}" target="_blank" rel="noopener" title="charts on beszel" aria-label="charts on beszel">${ICON_CHART}</a>`
+          : ""
+      }`,
+  },
+  {
+    key: "status",
+    label: "status",
+    sort: statusRank,
+    cell: (n, f) => statusPill(n, f, true),
+  },
+  {
+    key: "group",
+    label: "group",
+    when: () => GROUPS.length > 0,
+    sort: (n) => n.groups?.[0]?.name.toLowerCase() ?? null,
+    // a bounded row: chips wrap instead of forcing the column wide
+    cell: (n) => (n.groups?.length ? `<span class="chip-row">${groupChips(n)}</span>` : BLANK),
+  },
+  {
+    key: "provider",
+    label: "provider",
+    when: () => SHOW.plans,
+    sort: (n) => [n.provider, n.plan, n.location].filter(Boolean).join(" ").toLowerCase() || null,
+    cell: (n) => {
+      const line = [n.provider, n.plan, n.location].filter(Boolean).join(" · ");
+      if (!line) return `<span class="dim">unclassified</span>`;
+      return clip(line, n.bandwidth ? tipDim(`network ${esc(n.bandwidth)}`) : "");
+    },
+  },
+  {
+    key: "vcpu",
+    label: "vcpu",
+    sort: (n) => specNumber(n.cpu),
+    cell: (n, f) => {
+      const load = f.la ? tipDim(`load ${f.la.map((x) => x.toFixed(2)).join(" · ")}`) : "";
+      return n.cpu ? tipped(n.cpu, f.cpuTip + load) : BLANK;
+    },
+  },
+  {
+    key: "ram",
+    label: "ram",
+    sort: (n) => specNumber(n.ram),
+    cell: (n, f) => (n.ram ? tipped(n.ram, ramTip(f)) : BLANK),
+  },
+  {
+    key: "storage",
+    label: "storage",
+    sort: (n) => specNumber(n.disk),
+    cell: (n, f) => (n.disk ? tipped(n.disk, f.diskTip) : BLANK),
+  },
+  {
+    key: "os",
+    label: "os",
+    sort: (n) => n.osName?.toLowerCase() ?? null,
+    cell: (n) => {
+      if (!n.osFamily && !n.osName) return BLANK;
+      // the version is the operator's: a visitor's family name is already all there is
+      const tip = AUTHED && n.os && n.os !== n.osName ? `${esc(n.osName || "")}${tipDim(esc(n.os))}` : "";
+      const body = `${specIcon("os", n.osFamily)}<span class="os-name">${esc(n.osName || "")}</span>`;
+      return tip ? `<span class="spec-tip" data-tip="${esc(tip)}">${body}</span>` : body;
+    },
+  },
+  {
+    key: "cpu",
+    label: "cpu",
+    sort: (n) => n.cpuPct,
+    cell: (n, f) => meterRow(null, f.shown ? n.cpuPct : null, !f.shown),
+  },
+  {
+    key: "mem",
+    label: "mem",
+    sort: (n) => n.memPct,
+    cell: (n, f) => meterRow(null, f.shown ? n.memPct : null, !f.shown, ramTip(f)),
+  },
+  {
+    key: "disk",
+    label: "disk",
+    sort: (n) => n.diskPct,
+    cell: (n, f) => meterRow(null, n.diskPct, false, f.diskTip),
+  },
+  {
+    key: "up",
+    label: "up",
+    sort: (n) => n.uptimeDays,
+    cell: (n, f) => (f.shown && f.up ? tipped(f.up, n.owned ? `owned ${esc(n.owned)}` : "") : BLANK),
+  },
+  {
+    key: "price",
+    label: "price",
+    when: () => SHOW.pricing,
+    sort: monthlyCost,
+    cell: (n) => {
+      if (n.price == null) return BLANK;
+      const body = `${money(n.price, n.currency)}<span class="cyc">${cycleLabel(n.cycle)}</span>`;
+      // a yearly price beside a monthly one: the monthly equivalent is what makes them comparable
+      const perMonth = CYCLE_MONTHS[n.cycle] > 1 ? tipDim(`≈ ${money(monthlyCost(n), n.currency)} /mo`) : "";
+      return perMonth ? `<span class="price has-tip" data-tip="${esc(perMonth)}">${body}</span>` : `<span class="price">${body}</span>`;
+    },
+  },
+  {
+    key: "renew",
+    label: "renew",
+    when: () => SHOW.renewals,
+    sort: (n) => n.daysToRenewal,
+    cell: (n, f) => (f.renewIn == null ? BLANK : `<span class="renew ${f.renewClass}">${f.renewIn}</span>`),
+  },
+  {
+    key: "purpose",
+    label: "purpose",
+    cell: (n) => (n.purpose ? clip(`// ${n.purpose}`) : ""),
+  },
+];
+
+/** memory as the table explains it: what the card's mem tooltip says, then the swap the card gives a bar */
+function ramTip(f) {
+  const swap = tipDim(f.hasSwap ? `swap ${fmtSize(f.swapUsed)} / ${fmtSize(f.swapTotal)} used` : "no swap reported");
+  return f.memTip + swap;
+}
+
+/** the nodes in the chosen column's order. With nothing chosen, the server's own order stands */
+function sortNodes(nodes) {
+  const col = SORT && COLUMNS.find((c) => c.key === SORT.key);
+  if (!col?.sort) return nodes;
+  const none = (v) => v == null || v === "";
+  return [...nodes].sort((a, b) => {
+    const x = col.sort(a);
+    const y = col.sort(b);
+    // a blank is never "small": it goes last whichever way the column runs
+    if (none(x) || none(y)) return none(x) && none(y) ? 0 : none(x) ? 1 : -1;
+    const r =
+      typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { sensitivity: "base", numeric: true });
+    return (SORT.dir === "desc" ? -r : r) || a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+  });
+}
+
+const sortArrow = (dir) =>
+  `<svg class="ico sort-ico${dir === "desc" ? " desc" : ""}" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2.6 9.2 7.4H2.8Z"/></svg>`;
+
+/** the list view: a real table, one row per node. With `sections` (the grouped layout) every
+ *  cluster gets a heading row of its own ahead of its members */
+function tableHtml(sections, shown) {
+  const cols = COLUMNS.filter((c) => !c.when || c.when());
+  const head = cols
+    .map((c) => {
+      const on = SORT?.key === c.key;
+      const state = c.sort ? ` aria-sort="${on ? (SORT.dir === "asc" ? "ascending" : "descending") : "none"}"` : "";
+      // data-col lets a narrow screen drop a whole column, header and cells together
+      const label = c.sort
+        ? `<button type="button" class="th-btn" data-sort="${c.key}">${c.label}${on ? sortArrow(SORT.dir) : ""}</button>`
+        : `<span class="th-label">${c.label}</span>`;
+      return `<th scope="col" data-col="${c.key}"${state}>${label}</th>`;
+    })
+    .join("");
+  const row = (n) => {
+    const f = nodeFacts(n);
+    return `<tr class="${f.down ? "down" : ""}">${cols.map((c) => `<td class="c-${c.key}" data-col="${c.key}">${c.cell(n, f)}</td>`).join("")}</tr>`;
+  };
+  const rows = (nodes) => sortNodes(nodes).map(row).join("");
+  const body = sections
+    ? sections
+        .map(
+          (s) =>
+            `<tr class="grp-row" data-group-section="${esc(s.group?.id ?? "")}"><td colspan="${cols.length}">${groupHead(s)}</td></tr>${rows(
+              s.nodes,
+            )}`,
+        )
+        .join("")
+    : rows(shown);
+  return `<div class="table-scroll"><table class="fleet-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
 /** rebuilt every refresh; `data-count` divides the row evenly */
 function renderReadout(t) {
   const spend = Object.entries(t.monthly || {});
   // one converted figure on top, the currencies that made it in the tooltip
   const conv = t.converted;
   const single = CURRENCY.mode === "single" && conv && spend.length > 1;
-  // one line per contributing currency; the base is the tile
+  // one line per currency, in full. money() already names a currency that has no glyph of its own
+  const line = ([c, v]) => {
+    const sym = symbolOf(c);
+    return `<b>${money(v, c)}</b>${sym && sym !== c ? ` ${esc(c)}` : ""}`;
+  };
+  // the converted total's tooltip lists the currencies that made it; listed side by side, every figure
+  // the tile shows — a narrow tile cuts them short, the tooltip never does
   const spendTip = single
     ? spend
         .filter(([, v]) => v > 0)
-        .map(([c, v]) => `<b>${money(v, c)}</b> ${esc(c)}`)
+        .map(line)
         .join("<br>")
-    : "";
+    : spend.map(line).join("<br>");
   const due = t.nextRenewal;
   const dueTip = due
     ? `${esc(due.label)}${due.price != null ? ` · ${money(due.price, due.currency)}${cycleLabel(due.cycle)}` : ""}`
@@ -692,6 +1114,7 @@ function outlet(summary) {
   LAST = summary;
   SHOW = { ...SHOW, ...(summary.meta?.show || {}) };
   CURRENCY = { ...CURRENCY, ...(summary.meta?.currency || {}) };
+  GROUPS = Array.isArray(summary.groups) ? summary.groups : [];
 
   renderReadout(summary.totals || {});
 

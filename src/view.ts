@@ -10,13 +10,17 @@ import { osFamily } from "./os.ts";
 import { convert } from "./fx.ts";
 import { DEFAULT_CURRENCY, PUBLIC_SAFE, type PublicMap } from "./config.ts";
 import { fmtMem, round1, vcpuOf, gbOf } from "./format.ts";
-import type { Node } from "./store.ts";
+import type { Group, Node } from "./store.ts";
 
 /** Pair an inventory row with its Beszel system, by id. */
 export function matchLive(node: Node, live: beszel.LiveSystem[]) {
   // id only: a cleared link must not re-match by name
   return node.id ? live.find((s) => s.id === node.id) || null : null;
 }
+
+/** the groups this caller may see: a private one is the operator's alone */
+export const visibleGroups = (groups: Group[], authed: boolean) =>
+  groups.filter((g) => authed || g.visibility === "public");
 
 /** 12d / 3mo / 2y 4m */
 /** the liveness numbers a card draws — the same shape live and frozen */
@@ -80,6 +84,7 @@ export function publicNode(
   authed: boolean,
   yabsCount = 0,
   show: PublicMap = PUBLIC_SAFE,
+  groups: Group[] = [],
 ) {
   const d = live?.details;
 
@@ -102,6 +107,8 @@ export function publicNode(
     plan: node.plan || null,
     location: node.location || null,
     osFamily: os?.family ?? null,
+    // the family's name, for everyone; `os` below carries the version for the operator only
+    osName: os?.name ?? null,
     os: os ? (authed ? osFull : os.name) : null,
     cpu: ov.cpu || node.cpu || (d?.cores ? `${d.cores} vCPU${d.threads ? ` / ${d.threads} thr` : ""}` : null),
     ram: ov.ram || node.ram || (d?.memoryBytes ? fmtMem(d.memoryBytes) : null),
@@ -152,6 +159,10 @@ export function publicNode(
     delete out.cycle;
   }
   if (!show.renewals) delete out.daysToRenewal;
+
+  // a private group is not merely unlabelled on a visitor's page: it is not in the payload at all
+  const inGroups = visibleGroups(groups, authed).filter((g) => node.groups?.includes(g.id));
+  if (inGroups.length) out.groups = inGroups;
 
   if (authed) out.beszelUrl = live ? `${hub}/system/${live.id}` : hub || null;
   // a benchmark handle exists only when there are runs; it is a hash, never the slug

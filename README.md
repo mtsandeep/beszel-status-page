@@ -10,7 +10,9 @@ Docker image `mtsandeep/beszel-status-page` · project homepage <https://beszel-
 
 ## What it does
 
-- **A public page** at `/` — one card per box with uptime, CPU, memory, disk and renewal countdown, plus the provider, price and purpose you choose to publish.
+- **A public page** at `/` — one card per box with uptime, CPU, memory, disk and renewal countdown, plus the provider, price and purpose you choose to publish. A sortable table view is one click away when you would rather read columns.
+- **What is wrong, at a glance** — an alert bar under the fleet title counts the boxes that are down or in error and narrows the page to them in one click. While everything is up, it is not there.
+- **Groups** — put boxes in public groups, which every visitor sees, or private ones, which only you see while logged in to the console. Click a group to cluster the fleet by it.
 - **A console** at `/admin` — edit every field, keep timestamped notes per node, paste YABS benchmark reports, sync the fleet from Beszel.
 - **No database** — the app reads Beszel over its API and keeps everything else in `data/inventory.json`, so your fleet is a file you can diff.
 

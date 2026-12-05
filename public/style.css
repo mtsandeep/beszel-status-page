@@ -143,6 +143,17 @@ body {
   99% { opacity: 0.86; }
 }
 
+/* the drawn banner holds one cell a character (the server wraps each in an <i>). The art is
+   box-drawing characters, and a phone's fonts do not promise they are as wide as the spaces between
+   them: one borrowed glyph a fraction off used to pull the rest of its row out of line. Aligned to
+   the top of the line, so a cell holding only a space is placed like any other */
+.logo i {
+  display: inline-block;
+  width: 1ch;
+  vertical-align: top;
+  font-style: normal;
+}
+
 .prompt {
   font-size: 13px;
   color: var(--ink);
@@ -158,19 +169,26 @@ body {
 
 /* operator-only chrome */
 .hero { position: relative; }
+/* a link to the console: the dot is its only ornament */
 .op-badge {
   position: absolute;
+  /* above the banner, which would otherwise take the clicks meant for it: the banner's flicker
+     animation lifts it in the painting order, above a positioned box that declares no z-index */
+  z-index: 1;
   top: 2px;
   right: 0;
   font-size: 10px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
+  text-decoration: none;
   color: var(--magenta);
   border: 1px solid rgba(var(--magenta-rgb), 0.45);
   padding: 2px 9px;
   box-shadow: 0 0 14px -6px var(--magenta);
   white-space: nowrap;
+  transition: border-color var(--speed), box-shadow var(--speed);
 }
+.op-badge:hover { border-color: var(--magenta); box-shadow: 0 0 18px -6px var(--magenta); }
 .op-badge::before { content: "●"; margin-right: 6px; font-size: 8px; vertical-align: 1px; }
 
 .tagline {
@@ -419,7 +437,7 @@ body {
   gap: 6px;
   white-space: nowrap;
 }
-.status .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.status .dot, .alertchip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
 .status.up .dot { animation: pulse 2.4s ease-in-out infinite; }
 .status.down { color: var(--down); }
 /* a down box is red and static, no blink */
@@ -561,174 +579,286 @@ body {
 .meter-pair .meter:last-child { grid-template-columns: 34px 1fr 5.4ch; }
 
 /* grid view: cards stretch to the tallest, so the footer sinks to the bottom */
-.grid:not(.list) .card {
+.grid .card {
   display: flex;
   flex-direction: column;
 }
 /* slack goes into a spacer before the footer: margin-top:auto collapses to 0 on a full card */
-.grid:not(.list) .card::after {
+.grid .card::after {
   content: "";
   order: 1;
   flex: 1 1 auto;
 }
-.grid:not(.list) .card-foot {
+.grid .card-foot {
   order: 2;
 }
 
 /* after the first paint, refreshes must not replay the entry animation */
 .grid.stable .card { animation: none; }
 
-/* ------------------------------------------------------------- list view */
-
-.grid.list {
-  grid-template-columns: 1fr;
+/* ------------------------------------------------------------- alert bar */
+/* what is wrong with the fleet, as far as this page knows: nothing is shown while every node is up.
+   Sticky, so it stays in view while the fleet scrolls past. The red is the bar's outline and the
+   chips' dots; the words and the chips themselves keep the page's ordinary colours */
+.alertbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  margin: -6px 0 14px;
+  padding: 6px 10px;
+  font-size: 11px;
+  border: var(--line-w) solid rgba(var(--down-rgb), 0.55);
+  background: var(--panel-solid);
+  border-radius: var(--radius);
 }
-.grid.list .card {
-  display: grid;
-  grid-template-columns: minmax(150px, 1.2fr) minmax(200px, 2fr);
-  /* foot on its own third row */
-  grid-template-areas:
-    "top specs"
-    "top meters"
-    "foot foot";
-  align-items: center;
-  column-gap: 16px;
-  padding: 8px 12px;
-  row-gap: 4px;
-  min-width: 0;
-}
-.grid.list .card > * { min-width: 0; }
-.grid.list .card-top {
-  grid-area: top;
-  border-bottom: 0;
-  padding: 0;
-  background: none;
-}
-.grid.list .card-sub { display: none; }
-.grid.list .purpose { display: none; }
-/* two purpose slots: footer row in list view, above the specs in grid view */
-.purpose-inline { display: none; color: var(--dim); font-size: 10px; letter-spacing: 0.02em; }
-.grid.list .purpose-inline { display: inline; }
-.grid.list .specs {
-  grid-area: specs;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-}
-/* list view has no room for the words, so each field leads with its glyph */
-.grid.list .spec {
-  display: inline-flex;
-  /* centre, not baseline: the glyph box is taller than the text's x-height */
-  align-items: center;
-  gap: 5px;
-}
-.grid.list .specs dt {
-  /* the word stays for screen readers, out of the visual row */
+.alertchip {
   display: inline-flex;
   align-items: center;
-  line-height: 0;
-  font-size: 0;
-  color: var(--dimmer);
+  gap: 6px;
+  font: inherit;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: transparent;
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 }
-.grid.list .spec-ico {
-  display: inline-block;
-  /* the glyph box sits 0.8px low against the line box on both rows */
-  transform: translateY(-0.8px);
-}
-.grid.list .specs dd { color: var(--dim); font-size: 11px; }
-.grid.list .spec-tip { display: inline; }
-/* list view already leads with the glyph */
-.grid.list .os-inline { display: none; }
-.grid.list .spec:first-child dd { color: var(--ink); }
-.grid.list .meters {
-  grid-area: meters;
-  margin: 0;
-  display: flex;
-  gap: 12px;
-}
-.grid.list .meter-pair { flex: 2 1 0; column-gap: 12px; }
-.grid.list .meters > .meter { flex: 1 1 0; }
-.grid.list .meter { grid-template-columns: 46px 1fr 30px; gap: 6px; font-size: 10px; }
-.grid.list .meter-track { height: 8px; }
-.grid.list .card-foot {
-  grid-area: foot;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 2px 10px;
+.alertchip:hover { background: rgba(var(--accent-rgb), 0.08); border-color: var(--line-hot); }
+/* the filter is on: the chip reads as pressed — tinted, its border one step firmer */
+.alertchip[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.14); border-color: var(--line-hot); }
+/* the dot carries the colour: red for a fault, amber for a status that is only the hub's word — paused, pending */
+.alertchip .dot { color: var(--down); }
+.alertchip.other .dot { color: var(--amber); }
+.alertnote { color: var(--dimmer); font-size: 10px; letter-spacing: 0.06em; }
+.alertclear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font: inherit;
   font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+  padding: 3px 4px;
+  cursor: pointer;
 }
-.grid.list .card-foot + .card-foot { display: none; }
+.alertclear:hover { color: var(--ink); }
+.alertclear .ico { width: 9px; height: 9px; }
 
-@media (max-width: 760px) {
-  .grid.list .card {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "top"
-      "specs"
-      "foot"
-      "meters";
-    row-gap: 5px;
-    min-width: 0;
-  }
+/* ----------------------------------------------------------- group chips */
+/* one per group a node sits in; clicking it clusters the fleet by that group */
+.group-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 18ch;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  background: transparent;
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  padding: 1px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
+.group-chip:hover { color: var(--green); border-color: var(--line-hot); background: rgba(var(--accent-rgb), 0.08); }
+.group-chip .ico { width: 10px; height: 10px; }
+.group-chip-name { overflow: hidden; text-overflow: ellipsis; }
+/* the operator's own: the same chip in the operator colour, wearing the lock */
+.group-chip.private { color: var(--magenta); border-color: rgba(var(--magenta-rgb), 0.4); }
+.group-chip.private:hover { border-color: var(--magenta); background: rgba(var(--magenta-rgb), 0.08); }
+.card-groups { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 14px 0; }
 
-/* phones in list view: drop the bar, keep labels and numbers */
+/* --------------------------------------------------------- grouped layout */
+/* a cluster's heading: its name, whether it is private, and how many nodes sit in it */
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: var(--well);
+  border-left: 2px solid var(--line-hot);
+}
+.group-head > .ico { color: var(--green); }
+.group-count { margin-left: auto; color: var(--dim); letter-spacing: 0.04em; }
+/* a jump lands a cluster's heading clear of the top — and below the sticky alert bar, while there is one */
+[data-group-section] { scroll-margin-top: 16px; }
+#alerts:not([hidden]) ~ #grid [data-group-section] { scroll-margin-top: 64px; }
+.group-priv {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--magenta);
+  border: var(--line-w) solid rgba(var(--magenta-rgb), 0.45);
+  border-radius: var(--radius);
+  padding: 1px 6px;
+}
+.group-priv .ico { width: 9px; height: 9px; }
+/* the cluster just jumped to is outlined for a moment, so the eye lands on it (as on a picked node form) */
+.group-head.picked {
+  outline: 2px solid var(--line-hot);
+  outline-offset: 2px;
+  transition: outline-color 1.2s ease;
+}
+.group-sec { margin-bottom: 22px; }
+.group-sec:last-child { margin-bottom: 0; }
+.group-sec .grid { margin-top: 12px; }
+
+/* ------------------------------------------------------------- table view */
+/* the table keeps to the page's measure, like everything else on it. What does not fit scrolls
+   sideways inside the box, under the node column, which stays put */
+.table-scroll {
+  width: 100%;
+  margin-bottom: 18px;
+  overflow-x: auto;
+  /* a query container, so a cluster's heading can be sized to what is visible here rather than to the
+     table behind it */
+  container-type: inline-size;
+  border: var(--line-w) solid var(--line);
+  background: var(--panel-solid);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  scrollbar-width: thin;
+}
+.fleet-table {
+  width: 100%;
+  /* separate, not collapsed: a collapsed border table cannot pin a column */
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.fleet-table th,
+.fleet-table td {
+  /* tight sides: the table keeps to the page's measure, and every column has to earn its room */
+  padding: 7px 6px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  /* a row's hover tint, if any; the cells themselves are clear, so the box's colour shows through */
+  --tint: transparent;
+  background: var(--tint);
+  border-bottom: 1px dashed var(--line);
+}
+.fleet-table tbody tr:last-child > td { border-bottom: 0; }
+.fleet-table tbody tr:hover > td { --tint: rgba(var(--accent-rgb), 0.07); }
+/* the node column stays put while the rest scrolls sideways; the rule marks where it ends.
+   It is opaque, with the hover tint laid on top — never in place of the opaque layer, or the
+   rows scrolling underneath would show through it the moment the row is hovered */
+.fleet-table th:first-child,
+.fleet-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 8px;
+  background: linear-gradient(var(--tint), var(--tint)), var(--panel-solid);
+  border-right: 1px solid var(--line);
+}
+/* a down box carries the card's red edge */
+.fleet-table tr.down > td:first-child { box-shadow: inset 2px 0 0 rgba(var(--down-rgb), 0.6); }
+.fleet-table thead th {
+  padding-top: 9px;
+  padding-bottom: 8px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dimmer);
+  border-bottom: 1px solid var(--line);
+}
+.th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.th-btn:hover { color: var(--ink); }
+.fleet-table th[aria-sort="ascending"] .th-btn,
+.fleet-table th[aria-sort="descending"] .th-btn { color: var(--green); }
+.sort-ico { width: 8px; height: 8px; vertical-align: 0; }
+.sort-ico.desc { transform: rotate(180deg); }
+/* a cluster's heading row: the card view's heading, spanning the table. The row itself is as wide as
+   the table and scrolls with it; the heading inside stays put — sticky in its cell, and no wider than
+   the visible part of the box — so the name is in view wherever the table is scrolled to */
+.fleet-table .grp-row > td {
+  position: static;
+  padding: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--well);
+}
+.fleet-table .grp-row .group-head {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqw;
+  border-left: 0;
+}
+/* the count sits by the name, not at the far end of a row that may be wider than the box */
+.fleet-table .group-count { margin-left: 4px; }
+
+.fleet-table .card-name { display: inline-block; flex: none; max-width: 24ch; font-size: 12px; vertical-align: middle; }
+.fleet-table .hub-mini { margin-left: 4px; }
+.cell-clip { display: inline-block; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+/* provider · plan · location is the longest line in the table and the easiest to shorten: the rest is on hover */
+.c-provider .cell-clip { max-width: 28ch; }
+/* purpose is free text, and can run long. The column claims whatever width the table has left, and no
+   more — never under 180px, or the line says nothing — and what does not fit ends in an ellipsis; the
+   whole of it is on hover */
+.fleet-table [data-col="purpose"] { width: 100%; min-width: 180px; }
+.c-purpose .cell-clip { display: block; width: 0; min-width: 100%; }
+.c-group { white-space: normal; }
+/* a bounded row, so several chips wrap instead of forcing the column wide. Flex, because boxes
+   with no whitespace between them give an inline row nothing to wrap at */
+.chip-row { display: inline-flex; flex-wrap: wrap; max-width: 8.75em; vertical-align: middle; }
+.fleet-table .group-chip { max-width: 100%; margin: 1px 4px 1px 0; }
+.c-os .spec-ico { display: inline-block; width: 11px; height: 11px; vertical-align: -1.5px; margin-right: 4px; color: var(--dim); }
+.c-spec .dim { color: var(--dimmer); }
+/* a meter without its label: the column header says what it is. 48px keeps the track in whole segments */
+.fleet-table .meter { grid-template-columns: 48px 4.2ch; gap: 6px; }
+.fleet-table .meter-track { height: 8px; }
+
+/* a narrower screen: the least comes out in the open. Nothing is lost — each one sits in a tooltip */
+@media (max-width: 1100px) {
+  .os-name { display: none; }
+}
+@media (max-width: 1000px) {
+  [data-col="up"] { display: none; }
+}
 @media (max-width: 620px) {
-  .grid.list .card {
-    row-gap: 3px;
-    padding: 7px 11px;
-  }
-  .grid.list .meters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px 12px;
-    margin: 0;
-  }
-  .grid.list .meter-pair {
-    display: flex;
-    flex: 0 0 auto;
-    gap: 12px;
-    column-gap: 12px;
-  }
-  .grid.list .meters > .meter,
-  .grid.list .meter-pair > .meter {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
-    font-size: 10px;
-  }
-  .grid.list .meter-track { display: none; }
-  .grid.list .meter-k { width: auto; overflow: visible; }
-  .grid.list .meter-v { min-width: 0; }
-  .grid.list .card-top { gap: 8px; }
-  .grid.list .card-name { font-size: 12px; }
-  .grid.list .specs { gap: 1px 12px; }
-  .grid.list .specs dd {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-  }
-  .grid.list .card-foot {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: flex-start;
-    gap: 2px 10px;
-    font-size: 10px;
-  }
+  .fleet-table th,
+  .fleet-table td { padding-top: 6px; padding-bottom: 6px; }
+  .cell-clip { max-width: 28ch; }
 }
-
-/* small beszel deep-link: only in list view (grid keeps the footer link) */
+/* ------------------------------------------------------ beszel deep-link */
+/* small, by the node's name: the table keeps it here (cards keep the footer link) */
 .ico-chart {
   fill: currentColor;
   display: inline-block;
@@ -737,8 +867,7 @@ body {
 }
 .jump .ico-chart { margin-right: 5px; }
 .hub-mini .ico-chart { vertical-align: 0; }
-.hub-mini { display: none; }
-.grid.list .hub-mini {
+.hub-mini {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -754,7 +883,7 @@ body {
   opacity: 0.75;
   transition: opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
-.grid.list .hub-mini:hover {
+.hub-mini:hover {
   opacity: 1;
   border-color: var(--line-hot);
   box-shadow: 0 0 10px -3px var(--green);
@@ -1056,7 +1185,7 @@ body {
 
 /* ---------------------------------------------------------------- tooltips */
 .tip,
-.meter.has-tip { cursor: help; }
+.has-tip { cursor: help; }
 .meter.has-tip:hover .meter-k { color: var(--ink); }
 .meter.has-tip:hover .meter-track { box-shadow: inset 0 0 0 1px var(--line-hot); }
 
@@ -1103,6 +1232,8 @@ body {
 @media (max-width: 620px) {
   .wrap { padding: 26px 14px 60px; }
   .logo { font-size: 7px; }
+  /* the badge would sit over the banner's corner here: it takes a line of its own, above it */
+  .op-badge { position: static; display: block; width: max-content; margin: 0 0 12px auto; }
   .grid { grid-template-columns: 1fr; }
   .ro { flex-basis: calc(100% / 2); }
   /* two per row here: the 900px rule exempting tiles 1-3 is undone for the third tile */
@@ -1407,6 +1538,97 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .field.check { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; }
 .field.check input { width: auto; flex: none; }
 .field.check label { text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--dim); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- groups */
+/* a row per group, saved as soon as one of its fields changes */
+.groupform {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border: var(--line-w) solid transparent;
+  border-radius: var(--radius);
+  transition: border-color 0.12s, background 0.12s;
+}
+.groupform:hover { border-color: var(--line); background: var(--well); }
+.groupform > .ico { color: var(--dim); }
+.g-name,
+.group-add input {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+  padding: 6px 8px;
+  width: 240px;
+  max-width: 100%;
+  border-radius: var(--radius);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.g-name:focus,
+.group-add input:focus {
+  outline: none;
+  border-color: var(--line-hot);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.15);
+}
+.g-count { margin: 0; margin-right: auto; white-space: nowrap; }
+.groupform .btn { padding: 6px 10px; }
+.group-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.group-add .btn { padding: 7px 10px; }
+#groups + .group-add { margin-top: 12px; }
+#groups > .small + .group-add { margin-top: 0; }
+
+/* a node's groups: one tick per group, sent with the form's save. Scoped under .field on purpose:
+   a tick is a label inside one, and `.field label` would otherwise be the more specific rule */
+.grouppick { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.field .gp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* a group name is the operator's own text: no field-label capitals */
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--dim);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.field .gp:hover { color: var(--ink); border-color: var(--line-hot); }
+/* a ticked group lifts to ink, as a ticked visibility row does */
+.field .gp:has(input:checked) { color: var(--ink); border-color: var(--line-hot); background: rgba(var(--accent-rgb), 0.06); }
+.field .gp input { accent-color: var(--green); width: 13px; height: 13px; margin: 0; padding: 0; flex: none; cursor: pointer; }
+/* a private group: a dashed frame, and the word */
+.field .gp.private { border-style: dashed; }
+.gp-priv {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--magenta);
+}
+/* the chips in a form's header are a label, not a control */
+.nf-title .group-chip { cursor: default; margin-left: 6px; }
+.nf-title .group-chip:hover { color: var(--dim); border-color: var(--line); background: transparent; }
+.nf-title .group-chip.private:hover { color: var(--magenta); border-color: rgba(var(--magenta-rgb), 0.4); }
+/* the heading that names the group picked in the fleet's dropdown, above the forms it leaves */
+#group-head { margin: 4px 0 14px; }
+#nodes .nodeform + .group-head { margin-top: 22px; }
+@media (max-width: 620px) {
+  .g-name,
+  .group-add input { width: 100%; }
+  .g-count { margin-right: 0; }
+}
 
 /* spend-currency panel: the two rate sources, and the manual-rates modal */
 /* status text and its action sit together; only the modal's buttons go right */

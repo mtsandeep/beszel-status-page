@@ -20,7 +20,7 @@
 
     <main class="wrap">
       <header class="hero">
-        <span id="whoami" class="op-badge" hidden>operator</span>
+        <a id="whoami" class="op-badge" href="/admin" title="open the operator console" hidden>operator</a>
         <pre class="logo" aria-label="beszel status page">
  ██╗   ██╗██████╗ ███████╗███████╗██╗  ██╗
  ██║   ██║██╔══██╗██╔════╝██╔════╝╚██╗██╔╝
@@ -43,6 +43,9 @@
         <span class="bar"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="1" y="6.4" width="2" height="4.6"/><rect x="5" y="3.2" width="2" height="7.8"/><rect x="9" y="1" width="2" height="10"/></svg></span> FLEET <span id="fleet-count" class="dim"></span>
         <span class="rule"></span>
         <div class="fleet-tools">
+          <div class="viewtoggle">
+            <button type="button" class="vt" id="grouped-btn" title="cluster the fleet by its groups" aria-label="grouped view" aria-pressed="false" hidden><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 3.3a.9.9 0 0 1 .9-.9h2.4l1.1 1.2h3.9a.9.9 0 0 1 .9.9v4.3a.9.9 0 0 1-.9.9H2.3a.9.9 0 0 1-.9-.9Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>
+          </div>
           <input
             id="search"
             class="search"
@@ -59,7 +62,9 @@
         </div>
       </div>
 
-      <section class="grid" id="grid" aria-live="polite">
+      <section id="alerts" class="alertbar" aria-label="nodes that need attention" hidden></section>
+
+      <section id="grid" aria-live="polite">
         <div class="loading">connecting<span class="dots">...</span></div>
       </section>
 

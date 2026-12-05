@@ -106,3 +106,38 @@ export function bindLogout() {
     showLogin();
   });
 }
+
+/** promise-based confirm dialog — resolves true only on an explicit confirm. Both console pages
+ *  carry the `#modal` backdrop it reads */
+export function confirmModal({ title = "are you sure?", message = "", okLabel = "delete" } = {}) {
+  return new Promise((resolve) => {
+    const wrap = $("#modal");
+    const ok = wrap.querySelector('[data-modal="ok"]');
+    $("#modal-title").textContent = title;
+    $("#modal-body").textContent = message;
+    ok.textContent = okLabel;
+    wrap.hidden = false;
+    requestAnimationFrame(() => wrap.classList.add("open"));
+
+    const close = (val) => {
+      wrap.classList.remove("open");
+      setTimeout(() => (wrap.hidden = true), 160);
+      wrap.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+      resolve(val);
+    };
+    const onClick = (e) => {
+      const role = e.target.closest("[data-modal]")?.dataset.modal;
+      if (role === "ok") close(true);
+      else if (role === "cancel" || e.target === wrap) close(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close(false);
+      else if (e.key === "Enter") close(true);
+    };
+    wrap.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey);
+    // default focus goes to cancel, never to the destructive button
+    wrap.querySelector('[data-modal="cancel"]').focus();
+  });
+}

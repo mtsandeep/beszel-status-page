@@ -37,7 +37,7 @@
         <header class="admin-head">
           <div>
             <h1 class="admin-title">settings</h1>
-            <p class="admin-sub">site identity &amp; theme</p>
+            <p class="admin-sub">site identity, theme &amp; groups</p>
             <nav class="console-nav" aria-label="console navigation">
               <a class="navlink" href="/admin">console</a>
               <a class="navlink" href="/admin/settings" aria-current="page">settings</a>
@@ -125,6 +125,20 @@
             <button class="btn" id="logo-revert">revert</button>
             <span class="settings-hint" id="logo-saved"></span>
           </div>
+        </div>
+
+        <!-- ---------------------------------------------------- groups -->
+        <div class="panel" data-title="groups">
+          <div id="groups"></div>
+          <div class="group-add">
+            <input id="group-name" type="text" placeholder="new group…" maxlength="40" autocomplete="off" spellcheck="false" aria-label="new group name" />
+            <select id="group-visibility" class="node-pick" aria-label="new group visibility">
+              <option value="private">private</option>
+              <option value="public">public</option>
+            </select>
+            <button class="btn" id="group-add-btn">+ add</button>
+          </div>
+          <p class="settings-hint">a public group shows on the public page. a private group is listed only while you are logged in — its nodes stay public, without the label. a node is put into its groups from its form in the console; each change here is saved as you make it.</p>
         </div>
       <!-- ---------------------------------------------------- beszel access -->
         <div class="panel onboard" data-title="hub">
@@ -224,6 +238,18 @@
     </div>
 
     <div class="toast" id="toast"></div>
+
+    <!-- a destructive change asks first; the dialog is shared with the console (console.js) -->
+    <div id="modal" class="modal-backdrop" hidden>
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-body">
+        <h2 class="modal-title" id="modal-title">are you sure?</h2>
+        <p class="modal-body" id="modal-body"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn" data-modal="cancel">cancel</button>
+          <button type="button" class="btn danger" data-modal="ok">delete</button>
+        </div>
+      </div>
+    </div>
     <script src="/theme.js"></script>
     <script src="/settings.js" type="module"></script>
     <dialog id="fx-modal" class="fxmodal">

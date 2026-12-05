@@ -65,6 +65,7 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
       live: snap,
       hub: beszel.hubUrl() || null,
       configured: beszel.isConfigured(),
+      groups: inv.meta.groups,
       yabs: yabsIndex,
     });
   }
@@ -330,6 +331,61 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
     return json({ error: "method not allowed" }, 405);
   }
 
+  // ---- groups: the fleet's own clusters. The id is what nodes point at, so it is made once
+  // and kept through renames
+  if (path === "/api/admin/groups" && req.method === "GET") {
+    // what the settings page lists: each group with how many nodes sit in it
+    const count = (id: string) => inv.nodes.filter((n) => n.groups?.includes(id)).length;
+    return json({ groups: inv.meta.groups.map((g) => ({ ...g, count: count(g.id) })) });
+  }
+
+  if (path === "/api/admin/groups" && req.method === "POST") {
+    const body = await readJson<Record<string, any>>(req);
+    const name = String(body.name ?? "").trim();
+    const visibility = String(body.visibility ?? "private").trim();
+    const problem = groupProblem(name, visibility, inv.meta.groups);
+    if (problem) return json({ error: problem }, 400);
+    const group: store.Group = {
+      id: store.newGroupId(name, inv.meta.groups.map((g) => g.id)),
+      name,
+      visibility: visibility as store.GroupVisibility,
+    };
+    inv.meta.groups.push(group);
+    await store.save(inv);
+    return json({ ok: true, group });
+  }
+
+  const groupMatch = path.match(/^\/api\/admin\/group\/([^/]+)$/);
+  if (groupMatch) {
+    const id = safeDecode(groupMatch[1]);
+    const idx = inv.meta.groups.findIndex((g) => g.id === id);
+    if (idx < 0) return json({ error: "no such group" }, 404);
+
+    if (req.method === "PUT") {
+      const body = await readJson<Record<string, any>>(req);
+      const prev = inv.meta.groups[idx];
+      const name = String(body.name ?? prev.name).trim();
+      const visibility = String(body.visibility ?? prev.visibility).trim();
+      const problem = groupProblem(name, visibility, inv.meta.groups, id);
+      if (problem) return json({ error: problem }, 400);
+      const group = { ...prev, name, visibility: visibility as store.GroupVisibility };
+      inv.meta.groups[idx] = group;
+      await store.save(inv);
+      return json({ ok: true, group });
+    }
+
+    if (req.method === "DELETE") {
+      inv.meta.groups.splice(idx, 1);
+      // members are detached, not removed: a node left with no group is simply ungrouped
+      for (const node of inv.nodes) {
+        if (node.groups?.includes(id)) node.groups = node.groups.filter((g) => g !== id);
+      }
+      await store.save(inv);
+      return json({ ok: true });
+    }
+    return json({ error: "method not allowed" }, 405);
+  }
+
   // ---- one inventory row
   if (path.startsWith("/api/admin/node/")) {
     const slug = safeDecode(path.replace("/api/admin/node/", ""));
@@ -337,6 +393,16 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
 
     if (req.method === "PUT") {
       const body = await readJson<Record<string, any>>(req);
+      if (body.groups != null) {
+        // a group the fleet does not have would be a label on the page that nothing can manage
+        if (!Array.isArray(body.groups)) return json({ error: "groups must be a list of group ids" }, 400);
+        const unknown = (body.groups as unknown[]).find(
+          (id) => typeof id !== "string" || !inv.meta.groups.some((g) => g.id === id),
+        );
+        if (unknown !== undefined) {
+          return json({ error: `unknown group “${typeof unknown === "string" ? unknown : ""}”` }, 400);
+        }
+      }
       if (body.currency !== undefined) {
         const raw = String(body.currency ?? "").trim();
         if (raw) {
@@ -442,4 +508,18 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
 function beszelError(err: unknown) {
   const e = err as Error & { hint?: string };
   return { error: e?.message || String(err), hint: e?.hint || "" };
+}
+
+/** Why a group cannot be saved as asked, or "" when it can. `except` is the group being
+ *  renamed, which is allowed to keep its own name. */
+function groupProblem(name: string, visibility: string, groups: store.Group[], except?: string): string {
+  if (!name) return "a group needs a name";
+  if (name.length > store.MAX_GROUP_NAME) return `a group name is limited to ${store.MAX_GROUP_NAME} characters`;
+  if (visibility !== "public" && visibility !== "private") {
+    return `unknown visibility “${visibility}” — public or private`;
+  }
+  if (groups.some((g) => g.id !== except && g.name.toLowerCase() === name.toLowerCase())) {
+    return `there is already a group called “${name}”`;
+  }
+  return "";
 }

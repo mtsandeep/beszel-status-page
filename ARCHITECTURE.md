@@ -31,9 +31,9 @@ scripts/    smoke test, one-off helpers
 
 | Route | Who | Contents |
 |---|---|---|
-| `/` | public | fleet cards, specs, cost, renewal, benchmarks |
-| `/admin` | operator | login gate, fleet forms, notes, renewals, YABS runs |
-| `/admin/settings` | operator | title, tagline, theme, hero wordmark, beszel access |
+| `/` | public | fleet cards or a sortable table, specs, cost, renewal, benchmarks, an alert bar |
+| `/admin` | operator | login gate, fleet forms in one alphabetical list, notes, renewals, YABS runs |
+| `/admin/settings` | operator | title, tagline, theme, hero wordmark, groups, beszel access |
 
 Nodes arrive by syncing from Beszel: every monitored system gets a row, hidden from the public page until the operator unticks “hide from public page” in the console. Hardware without an agent can be added by hand in `data/inventory.json` using the same schema as the synced rows.
 
@@ -77,13 +77,44 @@ Title, tagline, theme and the hero wordmark live in the inventory's `meta` block
 
 `logo.wordmark` is the short form the hero banner draws in block letters; when it is blank the banner uses `title`. The title is the long form used by `<title>`, the meta description and the shell prompt.
 
+The drawn banner is served as one cell a character — each character in an `<i>` exactly one character wide (`.logo i` in `style.css`). It is box-drawing characters, and a phone's fonts do not guarantee they are as wide as the spaces between them; a borrowed glyph a fraction off used to pull the rest of its row out of line. A pasted logo is the operator's own layout and is kept as typed.
+
 `PUT /api/admin/settings` writes `meta` only, never a node.
 
 Pages are rendered server-side with `data-theme`, `data-fx` and `<title>` injected into `index.html`, so the first paint already uses the saved theme.
 
+## Groups
+
+A group is a label a node can carry, so the fleet reads in clusters. A node may sit in several. Groups live in the inventory's `meta`; a node points at them by id:
+
+```json
+{
+  "meta": {
+    "groups": [
+      { "id": "production", "name": "production", "visibility": "public" },
+      { "id": "lab", "name": "lab", "visibility": "private" }
+    ]
+  },
+  "nodes": [{ "slug": "athena", "groups": ["production"] }]
+}
+```
+
+An entry may be a bare name (`"groups": ["production"]`), and `id` may be left out: it is the name in slug form, made once and kept through renames, because it is what nodes point at. A group the file gives no visibility stays private — only an explicit `"public"` publishes. An id that names no group is dropped when the file loads.
+
+`visibility` decides who sees the group, never who sees the node:
+
+| | visitor | logged-in operator |
+|---|---|---|
+| public group | listed, and its nodes wear its chip | the same |
+| private group | not in the payload; its nodes arrive ungrouped | listed with a lock, and its nodes wear its chip |
+
+`src/view.ts` drops a private group from the anonymous summary the way it drops an unpublished price: the key is removed, not blanked. To keep a node itself off the public page, tick "hide from public page" as before.
+
+The **groups** panel on `/admin/settings` adds, renames and deletes groups — each change is saved as it is made, and `GET /api/admin/groups` lists them with a member count each. A node's form in the console ticks the ones it belongs to. The console's fleet list is one alphabetical run: a group is a filter in its dropdown, never an ordering. Deleting a group detaches its nodes and leaves them ungrouped. On the public page a node's chips cluster the fleet by that group — a node in several groups appears under each — and the layout is remembered, like the card/table choice.
+
 ## What the public page may show
 
-Four groups are switchable in `/admin/settings`, stored as `meta.public`:
+Four field groups are switchable in `/admin/settings`, stored as `meta.public` — groups of *fields*, not the fleet's own groups above:
 
 | Field | Covers | Fresh install |
 |---|---|---|

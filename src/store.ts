@@ -17,6 +17,16 @@ export type Note = {
   editedAt?: string; // YYYY-MM-DD, set when the text is changed later
 };
 
+/** who gets to see a group: everyone, or only a logged-in operator */
+export type GroupVisibility = "public" | "private";
+export type Group = {
+  id: string; // what a node's `groups` points at; made once, kept through renames
+  name: string;
+  visibility: GroupVisibility;
+};
+/** a group name is a chip on a card, so it stays short */
+export const MAX_GROUP_NAME = 40;
+
 /** billing cycles, in months */
 export const CYCLE_MONTHS = {
   monthly: 1,
@@ -60,6 +70,7 @@ export type Node = {
   purpose?: string; // public one-liner
   notes?: Note[]; // private, admin only — append/edit/remove freely
   hidden?: boolean;
+  groups?: string[]; // ids of the groups this node sits in
 };
 
 export type Logo = {
@@ -90,6 +101,8 @@ export type Meta = {
   /** which field groups the public page may render */
   public: PublicMap;
   currency: CurrencyPrefs;
+  /** the fleet's own clusters, in the order the console lists them */
+  groups: Group[];
   updated: string | null;
 };
 
@@ -109,38 +122,45 @@ const blank = (): Inventory => ({
     logo: { mode: "auto", custom: "", wordmark: "" },
     public: { ...PUBLIC_SAFE },
     currency: { mode: "single", base: DEFAULT_CURRENCY, auto: true, rates: {} },
+    groups: [],
     updated: null,
   },
   nodes: [],
 });
 
-const parse = (data: any): Inventory => ({
-  meta: {
-    ...blank().meta,
-    ...(data?.meta || {}),
-    theme: isTheme(data?.meta?.theme) ? data.meta.theme : DEFAULT_THEME,
-    logo: {
-      mode: data?.meta?.logo?.mode === "custom" ? "custom" : "auto",
-      custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
-      wordmark: typeof data?.meta?.logo?.wordmark === "string" ? data.meta.logo.wordmark.trim() : "",
+const parse = (data: any): Inventory => {
+  const groups = normalizeGroups(data?.meta?.groups);
+  const known = new Set(groups.map((g) => g.id));
+  return {
+    meta: {
+      ...blank().meta,
+      ...(data?.meta || {}),
+      theme: isTheme(data?.meta?.theme) ? data.meta.theme : DEFAULT_THEME,
+      logo: {
+        mode: data?.meta?.logo?.mode === "custom" ? "custom" : "auto",
+        custom: typeof data?.meta?.logo?.custom === "string" ? data.meta.logo.custom : "",
+        wordmark: typeof data?.meta?.logo?.wordmark === "string" ? data.meta.logo.wordmark.trim() : "",
+      },
+      // a group no file has ever spoken for stays private: only an explicit `true` publishes
+      public: PUBLIC_IDS.reduce(
+        (acc, id) => ({ ...acc, [id]: data?.meta?.public?.[id] === true }),
+        {} as PublicMap,
+      ),
+      // absent in older files: one converted total from the daily table
+      currency: {
+        mode: data?.meta?.currency?.mode === "split" ? "split" : "single",
+        base: isCurrencyCode(data?.meta?.currency?.base)
+          ? data.meta.currency.base.trim().toUpperCase()
+          : DEFAULT_CURRENCY,
+        auto: data?.meta?.currency?.auto !== false,
+        rates: cleanRates(data?.meta?.currency?.rates),
+      },
+      groups,
     },
-    // a group no file has ever spoken for stays private: only an explicit `true` publishes
-    public: PUBLIC_IDS.reduce(
-      (acc, id) => ({ ...acc, [id]: data?.meta?.public?.[id] === true }),
-      {} as PublicMap,
-    ),
-    // absent in older files: one converted total from the daily table
-    currency: {
-      mode: data?.meta?.currency?.mode === "split" ? "split" : "single",
-      base: isCurrencyCode(data?.meta?.currency?.base)
-        ? data.meta.currency.base.trim().toUpperCase()
-        : DEFAULT_CURRENCY,
-      auto: data?.meta?.currency?.auto !== false,
-      rates: cleanRates(data?.meta?.currency?.rates),
-    },
-  },
-  nodes: Array.isArray(data?.nodes) ? data.nodes.map(normalize).sort(byLabel) : [],
-});
+    // a node may still name a group the file no longer lists: that id is dropped here, and on the next save
+    nodes: Array.isArray(data?.nodes) ? data.nodes.map((n: any) => pruneGroups(normalize(n), known)).sort(byLabel) : [],
+  };
+};
 
 /** A fresh install gets the example's schema and settings — but no nodes: demo rows would publish themselves. */
 async function seed(): Promise<Inventory> {
@@ -224,9 +244,11 @@ export const byLabel = (a: Node, b: Node) =>
   a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
 
 export async function save(inv: Inventory): Promise<Inventory> {
+  const groups = normalizeGroups(inv.meta.groups);
+  const known = new Set(groups.map((g) => g.id));
   const clean: Inventory = {
-    meta: { ...inv.meta, updated: new Date().toISOString() },
-    nodes: inv.nodes.map(normalize).filter((n) => n.slug).sort(byLabel),
+    meta: { ...inv.meta, groups, updated: new Date().toISOString() },
+    nodes: inv.nodes.map((n) => pruneGroups(normalize(n), known)).filter((n) => n.slug).sort(byLabel),
   };
   // every admin mutation goes through the atomic write()
   return write(clean);
@@ -262,7 +284,52 @@ export function normalize(n: any): Node {
     purpose: str(n.purpose),
     notes: normalizeNotes(n.notes),
     hidden: Boolean(n.hidden),
+    groups: normalizeGroupIds(n.groups),
   };
+}
+
+/** the groups a node sits in: unique, non-empty ids. A lone string is lifted into a list. */
+export function normalizeGroupIds(v: any): string[] | undefined {
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+  const out: string[] = [];
+  for (const one of raw) {
+    const id = str(one);
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out.length ? out : undefined;
+}
+
+/** the id a new group starts from: its name in slug form. slugify() answers "node" for a name
+ *  with nothing slugifiable in it, which would be an odd id for a group */
+const groupSlug = (name: string) => (slugify(name) === "node" && name.trim().toLowerCase() !== "node" ? "group" : slugify(name));
+
+/** an id nothing points at yet: the name in slug form, numbered past the ids already taken */
+export function newGroupId(name: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  let id = groupSlug(name);
+  for (let i = 2; used.has(id); i++) id = `${groupSlug(name).slice(0, 45)}-${i}`;
+  return id;
+}
+
+/** the fleet's groups, in file order. An entry is `{ id?, name, visibility? }` — or just a name.
+ *  One the file gives no visibility stays private: only an explicit "public" publishes. */
+export function normalizeGroups(raw: unknown): Group[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Group[] = [];
+  for (const entry of raw) {
+    const g: any = entry && typeof entry === "object" ? entry : { name: entry };
+    const name = String(g.name ?? "").trim().slice(0, MAX_GROUP_NAME);
+    const id = str(g.id) || groupSlug(name);
+    if (!name || !id || out.some((x) => x.id === id)) continue;
+    out.push({ id, name, visibility: g.visibility === "public" ? "public" : "private" });
+  }
+  return out;
+}
+
+/** a node's groups, cut back to the ones the fleet has */
+function pruneGroups(n: Node, known: Set<string>): Node {
+  const groups = n.groups?.filter((id) => known.has(id));
+  return { ...n, groups: groups?.length ? groups : undefined };
 }
 
 /** empty keys drop out, which is how clearing an override clears it */

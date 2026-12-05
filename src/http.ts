@@ -123,6 +123,16 @@ export async function serveAsset(name: string) {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
+/** the drawn banner, one cell a character: every character in an `<i>` exactly one character wide
+ *  (`.logo i` in style.css). The art is box-drawing characters, and a phone's fonts do not promise
+ *  they are as wide as the spaces between them — a borrowed glyph a fraction off pulled the rest of
+ *  its row out of line. In a cell of its own, a character sits where its cell sits */
+const cellArt = (art: string) =>
+  art
+    .split("\n")
+    .map((line) => [...line].map((ch) => `<i>${escapeHtml(ch)}</i>`).join(""))
+    .join("\n");
+
 /** Serve the shell with theme + effect already on <html>, so the first paint
  *  is the saved theme instead of a flash of the default. */
 async function serveShell(req: Request, peer: Peer, name: string, withTitle = false) {
@@ -144,9 +154,11 @@ async function serveShell(req: Request, peer: Peer, name: string, withTitle = fa
 
     // the art is the title, drawn — or whatever the operator pasted in settings
     const art = logo.art(inv.meta).join("\n");
+    // the drawn banner gets a cell a character; a pasted one is kept as typed
+    const body = !art ? "" : inv.meta.logo.mode === "custom" ? escapeHtml(art) : cellArt(art);
     html = html.replace(
       /<pre class="logo"[^>]*>[\s\S]*?<\/pre>/,
-      () => `<pre class="logo" aria-label="${escapeHtml(title)}">${art ? `\n${escapeHtml(art)}` : ""}</pre>`,
+      () => `<pre class="logo" aria-label="${escapeHtml(title)}">${art ? `\n${body}` : ""}</pre>`,
     );
     // `root@<title>:~$`
     html = html.replace(

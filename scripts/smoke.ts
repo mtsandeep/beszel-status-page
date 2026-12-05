@@ -110,6 +110,8 @@ ok("login wrong pw", `${r.status} ${JSON.stringify(r.j)}`);
 check(r.status === 401, "a wrong password is not rejected", String(r.status));
 r = await call("/api/admin/settings");      ok("anon settings", `${r.status} ${JSON.stringify(r.j)}`);
 check(r.status === 401, "anonymous /api/admin/settings is not refused", String(r.status));
+r = await call("/api/admin/groups");         ok("anon groups", `${r.status}`);
+check(r.status === 401, "anonymous /api/admin/groups is not refused", String(r.status));
 r = await call("/api/admin/logo", { method: "POST", body: JSON.stringify({ mode: "auto" }) });
 ok("anon logo preview", `${r.status}`);
 check(r.status === 401, "anonymous /api/admin/logo is not refused", String(r.status));
@@ -190,6 +192,8 @@ const page = await (await fetch(BASE + "/")).text();
 ok("page shows pasted art", `${page.includes("_   _") && page.includes("&lt;script&gt;")}`);
 ok("page escapes pasted html", `${!page.includes("<script>alert(1)</script>")}`);
 check(page.includes("_   _") && page.includes("&lt;script&gt;") && !page.includes("<script>alert(1)</script>"), "pasted html is not escaped on the page");
+// a pasted logo is the operator's own layout: it stays as typed, not cut into cells
+check(!/<pre class="logo"[\s\S]*?<\/pre>/.exec(page)?.[0].includes("<i>"), "a pasted logo was cut into cells");
 ok("page prompt uses title", `${page.includes("root@" + keep.title)}`);
 
 // a `$` in the operator's own text is literal: it must not duplicate half the page
@@ -200,12 +204,75 @@ check((dollarPage.match(/<pre class="logo"/g) || []).length === 1 && dollarPage.
 r = await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keep, title: keep.title }) });
 const back = await (await fetch(BASE + "/")).text();
 ok("page draws title again", `${back.includes("██")}`);
+// the drawn banner is one cell a character, so a glyph a phone borrows at another width cannot skew a row
+const bannerHtml = (back.match(/<pre class="logo"[^>]*>([\s\S]*?)<\/pre>/)?.[1] || "").trim();
+const bannerCells = bannerHtml.match(/<i>[^<]<\/i>/g) || [];
+const bannerChars = [...bannerHtml.replace(/<[^>]+>/g, "")].filter((c) => c !== "\n").length;
+ok("banner cells", `${bannerCells.length} cells for ${bannerChars} characters`);
+check(bannerCells.length > 0 && bannerCells.length === bannerChars, "the drawn banner is not one cell a character");
 
 // the suite edits nodes, so it makes its own: a clone has different slugs, and
 // hardcoding one would make this fail on every install but the author's
 const TMP = "smoke-node";
 r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ label: "smoke node" }) });
 ok("temp node created", `${r.status} ${r.j.node?.slug}`);
+
+// a group left behind by an interrupted run would be refused as a duplicate below
+for (const id of ["smoke-group", "smoke-secret"]) await call(`/api/admin/group/${id}`, { method: "DELETE" });
+
+// groups: a public one is everyone's, a private one is the operator's alone
+r = await call("/api/admin/groups", { method: "POST", body: JSON.stringify({ name: "smoke group", visibility: "public" }) });
+const pubGroup = r.j.group?.id;
+ok("group created public", `${r.status} ${pubGroup}`);
+r = await call("/api/admin/groups", { method: "POST", body: JSON.stringify({ name: "smoke secret", visibility: "private" }) });
+const privGroup = r.j.group?.id;
+ok("group created private", `${r.status} ${privGroup}`);
+r = await call("/api/admin/groups", { method: "POST", body: JSON.stringify({ name: "smoke group" }) });
+ok("group duplicate refused", `${r.status}`);
+check(r.status === 400, "a second group with the same name was accepted");
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ groups: [pubGroup, privGroup] }) });
+ok("node joins both", `${r.status} ${JSON.stringify(r.j.node?.groups)}`);
+// what the settings page lists: every group with how many nodes sit in it
+r = await call("/api/admin/groups");
+ok("groups listed", `${r.status} ${JSON.stringify(r.j.groups)}`);
+check(
+  r.status === 200 &&
+    [pubGroup, privGroup].every((id) => r.j.groups?.some((g: any) => g.id === id && g.count === 1)),
+  "GET /api/admin/groups does not list each group with its member count",
+);
+r = await call(`/api/admin/node/${TMP}`, { method: "PUT", body: JSON.stringify({ groups: ["no-such-group"] }) });
+ok("node unknown group refused", `${r.status}`);
+check(r.status === 400, "a node was saved into a group the fleet does not have");
+
+// a visitor gets the public group and nothing of the private one: not in the list, not on the node
+const seen = await (await fetch(BASE + "/api/summary")).json();
+const seenNode = (seen.nodes || []).find((n: any) => n.label === "smoke node");
+const privateLeak =
+  (seen.groups || []).some((g: any) => g.visibility === "private") || (seenNode?.groups || []).some((g: any) => g.visibility === "private");
+const publicShown =
+  (seen.groups || []).some((g: any) => g.id === pubGroup) && (seenNode?.groups || []).some((g: any) => g.id === pubGroup);
+ok("visitor sees the public group only", `groups=${JSON.stringify((seen.groups || []).map((g: any) => g.id))} node=${JSON.stringify(seenNode?.groups)}`);
+check(!privateLeak && publicShown, "a private group is in the anonymous summary, or the public one is missing from it");
+r = await call("/api/summary");
+const mine = r.j.nodes.find((n: any) => n.label === "smoke node");
+ok("operator sees both", JSON.stringify(mine?.groups?.map((g: any) => g.id)));
+check((mine?.groups || []).some((g: any) => g.id === privGroup), "the operator cannot see the private group");
+
+r = await call(`/api/admin/group/${privGroup}`, { method: "PUT", body: JSON.stringify({ name: "smoke secret renamed" }) });
+ok("group renamed, id kept", `${r.status} ${r.j.group?.name} id=${r.j.group?.id}`);
+r = await call(`/api/admin/group/${privGroup}`, { method: "DELETE" });
+ok("group deleted", r.status);
+r = await call("/api/admin/state");
+const after = r.j.inventory.nodes.find((n: any) => n.slug === TMP);
+ok("members detached on delete", JSON.stringify(after?.groups));
+check(JSON.stringify(after?.groups) === JSON.stringify([pubGroup]), "deleting a group did not detach its members cleanly");
+r = await call(`/api/admin/group/${pubGroup}`, { method: "DELETE" });
+check(r.status === 200, "the public smoke group could not be removed");
+
+// the operator tag is a link to the console; the page only shows it to a logged-in operator
+const shell = await (await fetch(BASE + "/")).text();
+ok("operator tag links to the console", `${/<a id="whoami"[^>]*href="\/admin"/.test(shell)}`);
+check(/<a id="whoami"[^>]*href="\/admin"/.test(shell), "the operator tag is not a link to /admin");
 
 // yabs round-trip
 r = await call(`/api/admin/node/${TMP}/yabs`, { method: "PUT", body: JSON.stringify({ raw: "YABS v2024-06-09\nProcessor : AMD EPYC 7002", at: "2025-09-10T09:30:00.000Z" }) });

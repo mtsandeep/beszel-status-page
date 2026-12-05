@@ -2,7 +2,9 @@
 
 A public status page and a private operator console for a small [Beszel](https://beszel.dev)-monitored fleet. Live uptime, load and disk come from Beszel; the price, renewal date, provider and purpose come from one JSON file you edit in the console.
 
-* **A public page** at `/` — one card per box with uptime, CPU, memory, disk and renewal countdown.
+* **A public page** at `/` — one card per box with uptime, CPU, memory, disk and renewal countdown, or a sortable table of the whole fleet.
+* **An alert bar** under the fleet title that counts what is down or in error, and narrows the page to those boxes in one click.
+* **Groups** — public ones for every visitor, private ones only while you are logged in.
 * **A console** at `/admin` — edit every field, keep timestamped notes, paste YABS benchmark reports, sync the fleet from Beszel.
 * **No database** — the whole fleet is a single `inventory.json` on a volume.
 
