@@ -25,7 +25,8 @@ function applyNodeFilter() {
     const picked = !NODE_PICK || f.dataset.slug === NODE_PICK;
     const node = (STATE?.inventory?.nodes || []).find((x) => x.slug === f.dataset.slug);
     const inGroup = !GROUP_PICK || Boolean(node?.groups?.includes(GROUP_PICK));
-    const hit = picked && inGroup && (!NODE_FILTER || hay.includes(NODE_FILTER));
+    // every word typed has to turn up in the row's search text, wherever it falls
+    const hit = picked && inGroup && (!NODE_FILTER || NODE_FILTER.split(/\s+/).every((word) => hay.includes(word)));
     f.style.display = hit ? "" : "none";
     if (hit) shown++;
   });
@@ -528,8 +529,13 @@ function renderNodes() {
       }).join("");
 
       const sysName = systemNameOf(n);
+      // what the filter box matches: name, slug, the hub's system, provider, plan, location, groups
       return `<form class="nodeform" data-slug="${esc(n.slug)}" data-search="${esc(
-        `${n.label} ${n.slug} ${sysName} ${(n.groups || []).map(groupById).filter(Boolean).map((g) => g.name).join(" ")}`,
+        `${n.label} ${n.slug} ${sysName} ${n.provider || ""} ${n.plan || ""} ${n.location || ""} ${(n.groups || [])
+          .map(groupById)
+          .filter(Boolean)
+          .map((g) => g.name)
+          .join(" ")}`,
       )}">
         <div class="nf-head">
           <span class="nf-title">${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span>${groupChips(n)}</span>

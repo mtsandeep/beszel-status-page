@@ -339,11 +339,13 @@ function readSort() {
   }
 }
 
-const matchesSearch = (n, term) =>
-  !term ||
-  `${n.label} ${n.provider || ""} ${n.plan || ""} ${(n.groups || []).map((g) => g.name).join(" ")}`
-    .toLowerCase()
-    .includes(term);
+/** the search box: name, provider, plan, location and groups — every word typed must appear in them */
+const matchesSearch = (n, term) => {
+  if (!term) return true;
+  const hay =
+    `${n.label} ${n.provider || ""} ${n.plan || ""} ${n.location || ""} ${(n.groups || []).map((g) => g.name).join(" ")}`.toLowerCase();
+  return term.split(/\s+/).every((word) => hay.includes(word));
+};
 const matchesProblems = (n) => !PROBLEM_FILTER.size || PROBLEM_FILTER.has(n.status);
 
 /** one shared bar-chart glyph for both views' beszel links */
