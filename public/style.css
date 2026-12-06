@@ -305,15 +305,18 @@ body {
   gap: 12px;
   flex: none;
 }
-@media (max-width: 560px) {
+@media (max-width: 620px) {
   .fleet-tools {
-    /* alone on its row: field left, toggle hard right */
+    /* alone on its row: group + search together at the left, view toggle at the right */
     flex: 1 1 100%;
-    justify-content: space-between;
   }
+  .fleet-tools .search { margin-right: auto; }
 }
 
 .viewtoggle { display: flex; gap: var(--vt-gap); }
+/* a toggle whose only button is hidden — the folder, when there are no groups — would still earn
+   the row's gap: drop the empty box */
+.viewtoggle:has(> .vt[hidden]) { display: none; }
 .vt {
   display: inline-flex;
   align-items: center;
