@@ -48,6 +48,8 @@ export function mockInventory(systems: beszel.LiveSystem[]): Node[] {
       renewsOn,
       purpose: PURPOSES[i] || undefined,
       notes: [{ id: "fixture", text: "fixture row — mock mode", at: "2026-01-01" }],
+      // one fixture is private so the hidden-from-public icon is visible in the console
+      hidden: i === 2,
     });
   });
 }

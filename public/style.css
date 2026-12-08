@@ -1513,6 +1513,14 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .nodeform:last-child { margin-bottom: 0; }
 .nf-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .nf-title { font-size: 13px; color: var(--ink); flex: 1; }
+.nf-private {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-right: 6px;
+  color: var(--magenta);
+}
+.nf-title .nf-private .ico { width: 12px; height: 12px; vertical-align: 0; }
 .nf-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dimmer); }
@@ -1726,6 +1734,8 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   text-transform: uppercase;
   color: var(--dimmer);
 }
+.sp-h .sp-age { font-size: 11px; letter-spacing: 0; text-transform: none; }
+.sp-h-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .sp-row {
   display: flex;
   align-items: baseline;
@@ -1741,6 +1751,7 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .sp-val { text-align: right; overflow-wrap: anywhere; }
 .sp-over { display: grid; gap: 7px; align-content: start; }
 .sp-note { margin: 2px 0 0; font-size: 10px; color: var(--dimmer); line-height: 1.5; }
+.sp-down { margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--line); }
 @media (max-width: 760px) {
   .sp-cols { grid-template-columns: minmax(0, 1fr); }
 }
@@ -2132,3 +2143,21 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 }
 .wiz-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
 #wiz-err-1, #wiz-err-2, #wiz-err-3 { margin: 0 0 10px; }
+
+/* ------------------------------------------------------- icon buttons */
+/* an icon and its label share one line box: one gap, no extra padding */
+.btn:has(.ico), .ghost-btn:has(.ico), .note-act:has(.ico) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1;
+}
+.btn:has(.ico) { padding: 6px 10px; }
+.ghost-btn:has(.ico) { padding: 5px 9px; }
+.note-act:has(.ico) { padding: 3px 6px; }
+.btn:has(.ico) .ico { width: 13px; height: 13px; vertical-align: 0; }
+.ghost-btn:has(.ico) .ico { width: 12px; height: 12px; vertical-align: 0; }
+.note-act:has(.ico) .ico { width: 11px; height: 11px; vertical-align: 0; }
+/* uppercase labels sit a touch high in the line box: bring the word down onto the icon's centre */
+.btn:has(.ico) span { position: relative; top: .5px; }

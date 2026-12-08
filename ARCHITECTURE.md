@@ -24,7 +24,7 @@ It is an estimate, not an incident log:
 - Any edit to the system record — rename, address, port, users, or a `config.yml` sync at hub startup — rewrites `updated` and resets the clock.
 - A system is marked down on the first failed collection, so the duration is up to one collection interval (about 60 s) short.
 
-The badge's tooltip says this on the page; keep that note with the code if the field is ever changed.
+The console's **beszel details** panel shows the down-for duration, down-since, last reading and last synced times, plus the note that an edit resets the timer. The public page shows only the red duration; the detail stays admin-side.
 
 The bars on a down node are the last good reading, stored as `lastLive` in `data/inventory.json`. A scheduled pass refreshes it while the system is up (see below). If no frozen reading exists yet, the percentages still sitting in `systems.info` are shown instead, with the down transition as their timestamp. Sync/refresh only replace `lastLive` with another good reading — never with the half-empty payload a down or just-connected system can produce.
 

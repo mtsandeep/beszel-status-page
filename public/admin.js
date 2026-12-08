@@ -1,7 +1,7 @@
 /* beszel-status-page — operator console */
 
 import { $, esc, toast, api, confirmModal, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
-import { fmtWhen, fmtTime } from "./locale.js";
+import { fmtWhen, fmtTime, fmtAge, fmtUptime } from "./locale.js";
 
 /** ISO 4217 codes from the runtime */
 const CODES = new Set(typeof Intl !== "undefined" && Intl.supportedValuesOf ? Intl.supportedValuesOf("currency") : []);
@@ -124,6 +124,11 @@ async function loadState() {
 const ICON_EXT = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7 2.2h3.4V5.6M10.4 2.2 5 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_GROUP = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 3.3a.9.9 0 0 1 .9-.9h2.4l1.1 1.2h3.9a.9.9 0 0 1 .9.9v4.3a.9.9 0 0 1-.9.9H2.3a.9.9 0 0 1-.9-.9Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
 const ICON_LOCK = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="2.6" y="5.4" width="6.8" height="4.4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4.2 5.4V4a1.8 1.8 0 0 1 3.6 0v1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`;
+const ICON_PLUS = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2.2v7.6M2.2 6h7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_X = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.2 3.2 8.8 8.8M8.8 3.2 3.2 8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_EYE_OFF = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 6s1.8-3 4.6-3 4.6 3 4.6 3-1.8 3-4.6 3S1.4 6 1.4 6Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="6" cy="6" r="1.25" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M2 10 10 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const ICON_SAVE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.3 2.3h5.4l2 2v5.4H2.3Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M4.1 2.3v3h3.2v-3M4.1 9.7V6.6h3.8v3.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+const ICON_TRASH = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.3 3.2h7.4M4.4 3.2V2.1h3.2v1.1M3.3 3.2l.5 6.5h4.4l.5-6.5M5 5v3M7 5v3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /* ----------------------------------------------------------------- groups */
 /** a node's groups as chips for its form header: a label here, not a control */
@@ -255,6 +260,8 @@ function specPanel(n, l) {
     push("os", n.os, true);
   } else {
     push("status", l.status);
+    // admin-only: when the cached specs/last reading were last refreshed
+    push("last synced", n.syncedAt ? fmtWhen(n.syncedAt) : "");
     if (d) {
       push("hostname", d.hostname);
       push("os", d.osName);
@@ -267,8 +274,19 @@ function specPanel(n, l) {
     push("disk", l.diskTotalGB ? `${fmtGB(l.diskTotalGB)} total · ${fmtGB(l.diskUsedGB)} used` : "");
     (l.extraFs || []).forEach((f) => push(`disk ${f.name}`, `${fmtGB(f.totalGB)} total · ${fmtGB(f.usedGB)} used`));
     push("swap", l.swapTotalBytes ? `${fmtBytes(l.swapUsedBytes)} / ${fmtBytes(l.swapTotalBytes)}` : "none reported");
-    push("uptime", l.uptime ? `${Math.floor(l.uptime / 86400)} days` : "");
+    push("uptime", fmtUptime(l.uptime));
   }
+
+  // console-only: the public page shows just the red duration
+  const down =
+    l && l.status === "down"
+      ? `<div class="sp-down">
+          <p class="sp-h sp-h-row">down <span class="sp-age downval">${esc(l.updated ? fmtAge(l.updated) : "—")}</span></p>
+          <div class="sp-row"><span>down since</span><span class="sp-val">${esc(l.updated ? fmtWhen(l.updated) : "—")}</span></div>
+          <div class="sp-row"><span>last reading</span><span class="sp-val">${esc(n.lastLive?.at ? fmtWhen(n.lastLive.at) : "none saved")}</span></div>
+          <p class="sp-note">approximate; any edit to this system in Beszel resets the timer.</p>
+        </div>`
+      : "";
 
   return `<div class="spec-wrap">
     <button type="button" class="spec-toggle" data-act="toggle-specs" aria-expanded="false">
@@ -282,6 +300,7 @@ function specPanel(n, l) {
           }</p>
           ${rows.map(([k, v, cls]) => `<div class="sp-row${cls}"><span>${esc(k)}</span><span class="sp-val">${esc(v)}</span></div>`).join("") ||
             `<p class="sp-note">nothing yet — link a system, then hit “refresh”.</p>`}
+          ${down}
         </div>
         <div class="sp-over">
           <p class="sp-h">override</p>
@@ -325,7 +344,7 @@ function noteItem(note) {
 function newNoteBlock() {
   return `<div class="note-new">
     <textarea class="note-new-text" rows="2" placeholder="new note…"></textarea>
-    <button type="button" class="ghost-btn small" data-act="add-note">+ add</button>
+    <button type="button" class="ghost-btn small" data-act="add-note">${ICON_PLUS}<span>add</span></button>
   </div>`;
 }
 
@@ -425,7 +444,7 @@ document.addEventListener("click", async (e) => {
       <div class="yabs-empty">
         <span class="yabs-empty-mark"><svg class="yabs-empty-mark" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 2.5h10v11H3z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 6h5M5.5 8.4h5M5.5 10.8h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
         <span class="yabs-empty-title">no yabs runs</span>
-        <span class="yabs-empty-sub">paste a report with “+ add” and it will show up here, newest first.</span>
+        <span class="yabs-empty-sub">paste a report with “add” and it will show up here, newest first.</span>
       </div>`;
     $("#ymodal-actions").classList.add("off");
     YVIEW.active = 0;
@@ -538,7 +557,11 @@ function renderNodes() {
           .join(" ")}`,
       )}">
         <div class="nf-head">
-          <span class="nf-title">${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span>${groupChips(n)}</span>
+          <span class="nf-title">${
+            n.hidden
+              ? `<span class="nf-private" title="hidden from public page" aria-label="hidden from public page" role="img">${ICON_EYE_OFF}</span>`
+              : ""
+          }${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span>${groupChips(n)}</span>
           ${
             l
               ? `<span class="status ${l.status === "up" ? "up" : l.status === "down" ? "down" : "unknown"}"><span class="dot"></span>${esc(
@@ -546,8 +569,8 @@ function renderNodes() {
                 )} · cpu ${l.cpu.toFixed(0)}% · mem ${l.mem.toFixed(0)}% · disk ${l.disk.toFixed(0)}%</span>`
               : `<span class="status unknown"><span class="dot"></span>not connected</span>`
           }
-          <button type="button" class="btn primary" data-act="save">save</button>
-          <button type="button" class="btn danger" data-act="del">del</button>
+          <button type="button" class="btn primary" data-act="save" title="save node" aria-label="save node">${ICON_SAVE}<span>save</span></button>
+          <button type="button" class="btn danger" data-act="del" title="delete node" aria-label="delete node">${ICON_TRASH}<span>del</span></button>
         </div>
 
         <div class="nf-fields">
@@ -622,7 +645,7 @@ function renderNodes() {
               <button type="button" class="note-act" data-act="view-yabs" ${
                 yabsRunsOf(n.slug).length ? "" : "disabled"
               }>view</button>
-              <button type="button" class="note-act" data-act="toggle-yabs">+ add</button>
+              <button type="button" class="note-act" data-act="toggle-yabs">${ICON_PLUS}<span>add</span></button>
             </div>
             <div class="yabs-adder" hidden>
               <textarea class="yabs-input" rows="4" placeholder="paste yabs output here…"></textarea>
@@ -727,7 +750,7 @@ function renderNodes() {
     const yabsToggle = form.querySelector('[data-act="toggle-yabs"]');
     yabsToggle.addEventListener("click", () => {
       yabsAdder.hidden = !yabsAdder.hidden;
-      yabsToggle.textContent = yabsAdder.hidden ? "+ add" : "close";
+      yabsToggle.innerHTML = yabsAdder.hidden ? `${ICON_PLUS}<span>add</span>` : `${ICON_X}<span>close</span>`;
       if (!yabsAdder.hidden) yabsAdder.querySelector(".yabs-input").focus();
     });
     form.querySelector('[data-act="view-yabs"]').addEventListener("click", () => {
