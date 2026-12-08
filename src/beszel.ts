@@ -28,6 +28,10 @@ export type LiveSystem = {
   mem: number;
   disk: number;
   uptime: number;
+  /** `systems.updated`, epoch ms. Frozen at the down transition while a system is
+   *  down, so it doubles as "down since" — but any edit to the system record
+   *  rewrites it. See the down-time note in ARCHITECTURE.md. */
+  updated: number;
   load: number[] | null;
   temp: number | null;
   details: LiveDetails | null;
@@ -125,6 +129,14 @@ function num(v: any, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** PocketBase dates are "YYYY-MM-DD HH:MM:SS.sssZ"; keep the epoch close to hand. */
+function epoch(v: any): number {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  if (typeof v !== "string" || !v) return 0;
+  const ms = Date.parse(v.replace(" ", "T"));
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export function mapSystem(rec: any, detail: any | null, stat: any | null): LiveSystem {
@@ -153,6 +165,7 @@ export function mapSystem(rec: any, detail: any | null, stat: any | null): LiveS
     mem: num(info.mp),
     disk: num(info.dp),
     uptime: num(info.u),
+    updated: epoch(rec.updated),
     load: Array.isArray(info.la) ? info.la.map((x: any) => num(x)) : null,
     temp: Number.isFinite(info.dt) ? num(info.dt) : null,
     // stats carries the absolute numbers; info only carries percentages
@@ -277,10 +290,13 @@ function mockSystems(): LiveSystem[] {
       id: `mock${i}`,
       name,
       status: alive ? "up" : "down",
-      cpu: alive ? +(8 + rnd(i + 1) * 62).toFixed(1) : 0,
-      mem: alive ? +(22 + rnd(i + 2) * 58).toFixed(1) : 0,
+      // a down system keeps the last values its agent reported in systems.info
+      cpu: +(8 + rnd(i + 1) * 62).toFixed(1),
+      mem: +(22 + rnd(i + 2) * 58).toFixed(1),
       disk: +(11 + rnd(i + 3) * 71).toFixed(1),
       uptime: alive ? Math.round(3600 * (24 * (i + 3) + rnd(i) * 20)) : 0,
+      // the one mock down node has been down 30h, so both the hours and days forms show up
+      updated: Date.now() - (alive ? 0 : 30 * 3600 * 1000),
       load: [0.12 + rnd(i) * 0.7, 0.2 + rnd(i) * 0.6, 0.3 + rnd(i) * 0.5],
       temp: alive ? Math.round(35 + rnd(i + 5) * 22) : null,
       memTotalBytes: mem * 1024 * 1024,

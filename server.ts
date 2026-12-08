@@ -6,6 +6,7 @@
 import * as beszel from "./src/beszel.ts";
 import * as store from "./src/store.ts";
 import * as yabs from "./src/yabs.ts";
+import { syncExisting } from "./src/sync.ts";
 import { DATA_DIR, PORT, logSecretNotes, startupProblem } from "./src/config.ts";
 import { join, relative } from "node:path";
 import { HttpError, MAX_BODY, json, servePage } from "./src/http.ts";
@@ -58,3 +59,69 @@ await yabs.ensure();
 console.log(`inventory: ${inventory.nodes.length} node(s) · ${relative(process.cwd(), join(DATA_DIR, "inventory.json"))}`);
 console.log(`beszel-status-page listening on http://localhost:${server.port}`);
 console.log(`beszel: ${beszel.isConfigured() ? beszel.hubUrl() : "not configured (mock mode)"}`);
+
+/** The console owns the interval; this only checks whether a run is due. A minute
+ *  is fine-grained enough for anything between 5 and 1440 minutes. */
+const SYNC_CHECK_MS = 60_000;
+let syncing = false;
+
+async function scheduledSync() {
+  if (syncing) return;
+  syncing = true;
+  try {
+    const inv = await store.load();
+    const pref = inv.meta.sync;
+    if (!pref.enabled) return;
+    const last = pref.lastAt ? Date.parse(pref.lastAt) : 0;
+    if (Number.isFinite(last) && Date.now() - last < pref.minutes * 60_000) return;
+
+    const snap = await beszel.snapshot(true);
+    await store.exclusive(async () => {
+      const cur = await store.load();
+      if (snap.ok) {
+        const { updated } = syncExisting(cur, snap);
+        cur.meta.sync = {
+          ...cur.meta.sync,
+          lastAt: snap.at,
+          lastOk: true,
+          lastCaptured: updated,
+          lastError: null,
+        };
+      } else {
+        cur.meta.sync = {
+          ...cur.meta.sync,
+          lastAt: snap.at,
+          lastOk: false,
+          lastCaptured: 0,
+          lastError: snap.error || "Beszel unreachable",
+        };
+      }
+      await store.save(cur, { touch: false });
+    });
+  } catch (err) {
+    console.error("! scheduled sync failed:", err);
+    // record the failure, but don't retry more often than the configured interval
+    try {
+      await store.exclusive(async () => {
+        const cur = await store.load();
+        cur.meta.sync = {
+          ...cur.meta.sync,
+          lastAt: new Date().toISOString(),
+          lastOk: false,
+          lastCaptured: 0,
+          lastError: err instanceof Error ? err.message : "sync failed",
+        };
+        await store.save(cur, { touch: false });
+      });
+    } catch {
+      /* the file itself is unreadable; the next request will surface it */
+    }
+  } finally {
+    syncing = false;
+  }
+}
+
+if (beszel.isConfigured()) {
+  void scheduledSync();
+  setInterval(scheduledSync, SYNC_CHECK_MS);
+}

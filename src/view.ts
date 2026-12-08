@@ -24,16 +24,19 @@ export const visibleGroups = (groups: Group[], authed: boolean) =>
 
 /** 12d / 3mo / 2y 4m */
 /** the liveness numbers a card draws — the same shape live and frozen */
-export function liveMetrics(s: beszel.LiveSystem) {
+export function liveMetrics(s: beszel.LiveSystem, { stale = false } = {}) {
   const disks: { name: string; totalGB: number; usedGB: number; pct: number | null }[] = [];
   if (s.diskTotalGB > 0) {
     disks.push({ name: "root", totalGB: s.diskTotalGB, usedGB: s.diskUsedGB, pct: round1(s.disk) });
   }
   for (const f of s.extraFs || []) if (f.totalGB > 0) disks.push({ name: f.name, totalGB: f.totalGB, usedGB: f.usedGB, pct: f.pct });
   const up = s.status === "up";
+  // `stale` draws the percentages a down system still carries in systems.info.
+  // Absolute totals (mem, swap, disks) only survive while a stats row does.
+  const show = up || stale;
   return {
-    cpuPct: up ? round1(s.cpu) : null,
-    memPct: up ? round1(s.mem) : null,
+    cpuPct: show ? round1(s.cpu) : null,
+    memPct: show ? round1(s.mem) : null,
     // the bar tracks the fullest volume; per-volume numbers are in the tooltip
     diskPct: disks.length
       ? round1(
@@ -43,7 +46,9 @@ export function liveMetrics(s: beszel.LiveSystem) {
             ),
           ),
         )
-      : null,
+      : show
+        ? round1(s.disk)
+        : null,
     load: s.load || null,
     uptimeDays: up ? Math.floor(s.uptime / 86400) : null,
     memTotalBytes: s.memTotalBytes || null,
@@ -59,6 +64,23 @@ export function liveMetrics(s: beszel.LiveSystem) {
 }
 
 export type LiveMetrics = ReturnType<typeof liveMetrics>;
+
+/** "100 GB" / "100 GB | 1 TB" — the disk spec slot, from live/last-known totals. */
+export function diskSpec(disks: { totalGB: number }[]): string | null {
+  if (!disks.length) return null;
+  const sizeLabel = (gb: number) =>
+    gb >= 1000 ? `${round1(gb / 1000)} TB` : gb >= 100 ? `${Math.round(gb)} GB` : `${round1(gb)} GB`;
+  return disks.map((f) => sizeLabel(f.totalGB)).join(" | ");
+}
+
+/** A reading worth freezing into the inventory: an up system with all three bars
+ *  and a disk row, never the half-empty payload a down or just-connected system
+ *  can produce. */
+export function frozenReading(s: beszel.LiveSystem): LiveMetrics | null {
+  if (s.status !== "up") return null;
+  const m = liveMetrics(s);
+  return m.cpuPct != null && m.memPct != null && m.diskPct != null && m.disks.length > 0 ? m : null;
+}
 
 export function ownedFor(boughtOn?: string): string | null {
   if (!boughtOn) return null;
@@ -88,14 +110,22 @@ export function publicNode(
 ) {
   const d = live?.details;
 
-  // frozen copy: the same shape as a live reading, captured when the link was last good
-  const m = live ? liveMetrics(live) : node.lastLive || null;
+  // A live reading when the system is up. When it is down, the last good reading
+  // frozen in inventory.json; failing that, the percentages systems.info still
+  // carries. Both are drawn as stale, never as live.
+  let m: LiveMetrics | Record<string, any> | null = null;
+  let frozenAt: string | null = null;
+  if (live?.status === "up") {
+    m = liveMetrics(live);
+  } else if (node.lastLive) {
+    m = node.lastLive;
+    frozenAt = node.lastLive.at;
+  } else if (live?.status === "down") {
+    m = liveMetrics(live, { stale: true });
+    frozenAt = live.updated ? new Date(live.updated).toISOString() : null;
+  }
   const disks = m?.disks || [];
-  // 1006.85 GB reads as "1 TB"; 19.49 GB keeps its half
-  const sizeLabel = (gb: number) =>
-    gb >= 1000 ? `${round1(gb / 1000)} TB` : gb >= 100 ? `${Math.round(gb)} GB` : `${round1(gb)} GB`;
-  const liveDisk =
-    disks.length > 0 ? disks.map((f) => sizeLabel(f.totalGB)).join(" | ") : null;
+  const liveDisk = diskSpec(disks);
   // override → last synced cache → live hub
   const ov = node.overrides || {};
   // visitors get the family ("Debian"), never the version; the full string is operator-only
@@ -123,9 +153,11 @@ export function publicNode(
     daysToRenewal: daysToRenewal(node),
     // liveness only — charts stay on beszel; with no live system the card shows the frozen reading
     status: live ? live.status : "error",
+    // Beszel stops rewriting systems.updated while a system is down, so it is the down
+    // transition; an edit to the system record rewrites it. Approximate by one sample.
+    downSince: live && live.status === "down" && live.updated ? live.updated : null,
     linked: Boolean(node.id),
-    frozen: !live && node.lastLive ? node.lastLive.at : null,
-    specsAt: node.syncedAt || null,
+    frozen: frozenAt,
     cpuPct: m?.cpuPct ?? null,
     memPct: m?.memPct ?? null,
     diskPct: m?.diskPct ?? null,

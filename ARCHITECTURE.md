@@ -15,6 +15,29 @@ What comes from Beszel, what lives in JSON, and how the pieces fit.
 
 The public page never receives a Beszel token, a system id, a slug, a hub URL or your private notes. `src/view.ts` serialises an allow-list of fields, and only a logged-in operator gets the extra `beszelUrl`.
 
+### Down time
+
+A down node shows how long it has been down, read from Beszel's `systems.updated` field. Beszel rewrites that field on every live sample but stops updating the record while a system is down, so it holds the moment the system went down; the page subtracts it from the current time.
+
+It is an estimate, not an incident log:
+
+- Any edit to the system record — rename, address, port, users, or a `config.yml` sync at hub startup — rewrites `updated` and resets the clock.
+- A system is marked down on the first failed collection, so the duration is up to one collection interval (about 60 s) short.
+
+The badge's tooltip says this on the page; keep that note with the code if the field is ever changed.
+
+The bars on a down node are the last good reading, stored as `lastLive` in `data/inventory.json`. A scheduled pass refreshes it while the system is up (see below). If no frozen reading exists yet, the percentages still sitting in `systems.info` are shown instead, with the down transition as their timestamp. Sync/refresh only replace `lastLive` with another good reading — never with the half-empty payload a down or just-connected system can produce.
+
+### Scheduled refresh
+
+The console owns one timer: `meta.sync`, on by default every 60 minutes (the `LIVE_SNAPSHOT_MINUTES` env only seeds a new inventory file). Each run updates **existing linked rows only**:
+
+- `system_details` specs: CPU/cores/threads, RAM, OS, CPU model, arch
+- the last-good `lastLive` reading
+- the disk spec, derived from the latest stats row, so a resized disk is picked up
+
+It never adds, renames or removes a node — full discovery stays the explicit **Sync** button in the console. The last run, failure and node count are stored in `meta.sync` and shown only in `/admin/settings`; the public projection carries neither that status nor the per-node `syncedAt`.
+
 ## Layout
 
 ```

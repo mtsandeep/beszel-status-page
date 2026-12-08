@@ -95,6 +95,21 @@
               <div class="vislist" id="vis-list" role="group" aria-label="what the public page may show"></div>
               <span class="small dim">private notes, and any node you mark hidden in the console, are never published whichever boxes are ticked.</span>
             </div>
+            <div class="field check wide">
+              <input type="checkbox" id="sync-enabled" />
+              <label for="sync-enabled">refresh specs &amp; last-known readings on a schedule</label>
+            </div>
+            <div class="field">
+              <label for="sync-minutes">every (minutes)</label>
+              <input id="sync-minutes" type="number" min="5" max="1440" step="5" />
+            </div>
+            <div class="field wide">
+              <div class="fxrow">
+                <span class="small dim" id="sync-status">…</span>
+                <button class="btn" type="button" id="sync-now">refresh now</button>
+              </div>
+              <span class="small dim">updates existing linked nodes only — it never adds or removes servers. last run stays in this console.</span>
+            </div>
           </div>
           <div class="settings-actions">
             <button class="btn primary" id="settings-save">save site</button>

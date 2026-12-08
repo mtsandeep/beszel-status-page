@@ -62,7 +62,8 @@ export type Node = {
   arch?: string;
   /** when cpu/ram/os were last read from the hub */
   syncedAt?: string;
-  /** the liveness numbers as of the last good reading — drawn when there is no live system */
+  /** the liveness numbers as of the last good reading — drawn when there is no live
+   *  system, or when the live system is down/paused */
   lastLive?: ({ at: string } & Record<string, any>) | undefined;
   boughtOn?: string; // YYYY-MM-DD
   renewsOn?: string; // YYYY-MM-DD
@@ -103,7 +104,20 @@ export type Meta = {
   currency: CurrencyPrefs;
   /** the fleet's own clusters, in the order the console lists them */
   groups: Group[];
+  /** scheduled refresh of cached specs and last-good readings; admin-only state */
+  sync: SyncPrefs;
   updated: string | null;
+};
+
+export type SyncPrefs = {
+  enabled: boolean;
+  /** minutes between runs */
+  minutes: number;
+  /** last completed attempt, shown only in the console */
+  lastAt: string | null;
+  lastOk: boolean | null;
+  lastCaptured: number;
+  lastError: string | null;
 };
 
 export type Inventory = {
@@ -114,6 +128,33 @@ export type Inventory = {
 const FILE = join(DATA_DIR, "inventory.json");
 const EXAMPLE = EXAMPLE_FILE;
 
+/** The env var seeds a new fleet; after that the console setting wins. */
+function syncDefaults(): SyncPrefs {
+  const raw = Number(process.env.LIVE_SNAPSHOT_MINUTES);
+  const minutes = Number.isFinite(raw) && raw > 0 ? Math.min(Math.max(Math.round(raw), 5), 1440) : 60;
+  return {
+    enabled: !(Number.isFinite(raw) && raw === 0),
+    minutes,
+    lastAt: null,
+    lastOk: null,
+    lastCaptured: 0,
+    lastError: null,
+  };
+}
+
+function normalizeSync(v: any): SyncPrefs {
+  const d = syncDefaults();
+  const minutes = Number(v?.minutes);
+  return {
+    enabled: typeof v?.enabled === "boolean" ? v.enabled : d.enabled,
+    minutes: Number.isFinite(minutes) && minutes >= 5 && minutes <= 1440 ? Math.round(minutes) : d.minutes,
+    lastAt: typeof v?.lastAt === "string" && v.lastAt ? v.lastAt : null,
+    lastOk: typeof v?.lastOk === "boolean" ? v.lastOk : null,
+    lastCaptured: Number.isFinite(Number(v?.lastCaptured)) ? Math.max(0, Math.round(Number(v.lastCaptured))) : 0,
+    lastError: typeof v?.lastError === "string" && v.lastError ? v.lastError : null,
+  };
+}
+
 const blank = (): Inventory => ({
   meta: {
     title: "beszel status page",
@@ -123,6 +164,7 @@ const blank = (): Inventory => ({
     public: { ...PUBLIC_SAFE },
     currency: { mode: "single", base: DEFAULT_CURRENCY, auto: true, rates: {} },
     groups: [],
+    sync: syncDefaults(),
     updated: null,
   },
   nodes: [],
@@ -156,6 +198,7 @@ const parse = (data: any): Inventory => {
         rates: cleanRates(data?.meta?.currency?.rates),
       },
       groups,
+      sync: normalizeSync(data?.meta?.sync),
     },
     // a node may still name a group the file no longer lists: that id is dropped here, and on the next save
     nodes: Array.isArray(data?.nodes) ? data.nodes.map((n: any) => pruneGroups(normalize(n), known)).sort(byLabel) : [],
@@ -243,11 +286,11 @@ export async function load(): Promise<Inventory> {
 export const byLabel = (a: Node, b: Node) =>
   a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
 
-export async function save(inv: Inventory): Promise<Inventory> {
+export async function save(inv: Inventory, { touch = true } = {}): Promise<Inventory> {
   const groups = normalizeGroups(inv.meta.groups);
   const known = new Set(groups.map((g) => g.id));
   const clean: Inventory = {
-    meta: { ...inv.meta, groups, updated: new Date().toISOString() },
+    meta: { ...inv.meta, groups, updated: touch ? new Date().toISOString() : inv.meta.updated },
     nodes: inv.nodes.map((n) => pruneGroups(normalize(n), known)).filter((n) => n.slug).sort(byLabel),
   };
   // every admin mutation goes through the atomic write()

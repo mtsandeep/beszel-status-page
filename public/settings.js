@@ -192,6 +192,10 @@ function fill(res) {
       auto: res.currency?.auto !== false,
       rates: { ...(res.currency?.rates || {}) },
     },
+    sync: {
+      enabled: res.sync?.enabled !== false,
+      minutes: Number(res.sync?.minutes) || 60,
+    },
   };
   if (res.logoLimits) LIMITS = res.logoLimits;
 
@@ -204,6 +208,9 @@ function fill(res) {
   $("#logo-auto").checked = SAVED.logo.mode !== "custom";
   $("#logo-custom").checked = SAVED.logo.mode === "custom";
   selectCurrencyPrefs(SAVED.currency);
+  $("#sync-enabled").checked = SAVED.sync.enabled;
+  $("#sync-minutes").value = String(SAVED.sync.minutes);
+  renderSyncStatus(res.sync);
 
   const sel = $("#set-theme");
   if (Array.isArray(res.themes)) {
@@ -220,6 +227,20 @@ function fill(res) {
 
   syncLogoField();
   previewArt();
+}
+
+/** The last run is operator-only: it describes the scheduler, not the fleet. */
+function renderSyncStatus(sync) {
+  const el = $("#sync-status");
+  if (!el) return;
+  if (!sync?.lastAt) {
+    el.textContent = "not run yet";
+    return;
+  }
+  const bits = [`last ${sync.lastOk ? "synced" : "failed"} ${fmtWhen(sync.lastAt)}`];
+  if (sync.lastOk) bits.push(`${sync.lastCaptured || 0} node${sync.lastCaptured === 1 ? "" : "s"}`);
+  if (sync.lastError) bits.push(sync.lastError);
+  el.textContent = bits.join(" · ");
 }
 
 /** preview before saving — the theme is a palette class, so this is free */
@@ -420,6 +441,8 @@ $("#settings-revert").addEventListener("click", () => {
   $("#set-theme").value = SAVED.theme;
   setVis(SAVED.public);
   selectCurrencyPrefs(SAVED.currency);
+  $("#sync-enabled").checked = SAVED.sync.enabled;
+  $("#sync-minutes").value = String(SAVED.sync.minutes);
   preview();
   $("#settings-hint").textContent = "reverted (not saved)";
 });
@@ -442,6 +465,7 @@ async function saveSite() {
     theme: $("#set-theme").value,
     public: visPayload(),
     currency: { mode: $("#set-currency-mode").value, base, auto: $("#fx-auto").checked, rates: MANUAL },
+    sync: { enabled: $("#sync-enabled").checked, minutes: Number($("#sync-minutes").value) || 60 },
   };
   const res = await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(body) });
   btn.disabled = false;
@@ -454,12 +478,25 @@ async function saveSite() {
   SAVED.theme = res.theme;
   if (res.public) SAVED.public = { ...res.public };
   if (res.currency) SAVED.currency = { ...res.currency };
+  if (res.sync) {
+    SAVED.sync = { enabled: res.sync.enabled, minutes: Number(res.sync.minutes) || 60 };
+    renderSyncStatus(res.sync);
+  }
   document.title = [res.title, res.tagline].filter(Boolean).join(" — ");
   hint.textContent = `saved · ${res.theme}`;
   toast("site saved");
 }
 
 $("#settings-save").addEventListener("click", saveSite);
+
+$("#sync-now")?.addEventListener("click", async () => {
+  const btn = $("#sync-now");
+  btn.disabled = true;
+  const res = await api("/api/admin/refresh", { method: "POST" });
+  btn.disabled = false;
+  if (res.sync) renderSyncStatus(res.sync);
+  toast(res.ok ? `synced · ${res.updated ?? 0} node(s)` : `beszel: ${res.error || "failed"}`);
+});
 
 $("#logo-save").addEventListener("click", async () => {
   const btn = $("#logo-save");

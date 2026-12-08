@@ -551,6 +551,7 @@ body {
 .renew { color: var(--dim); }
 .renew.warn { color: var(--amber); }
 .renew.crit { color: var(--red); text-shadow: 0 0 8px rgba(var(--red-rgb), 0.5); }
+.downval { color: var(--down); }
 .price { color: var(--ink); }
 .price .cyc { color: var(--dimmer); }
 

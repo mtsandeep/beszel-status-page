@@ -308,6 +308,21 @@ const uptimeLabel = (days) => {
   return "<1d";
 };
 
+/** how long a node has been down: minutes, then hours, then days. `since` is
+ *  Beszel's `systems.updated`, frozen at the down transition while the node is
+ *  down — but any edit to the system record rewrites it. The tooltip says so. */
+const downLabel = (since) => {
+  if (since == null) return null;
+  const secs = Math.max(0, (Date.now() - Number(since)) / 1000);
+  if (!Number.isFinite(secs)) return null;
+  if (secs < 3600) return `${Math.max(1, Math.floor(secs / 60))}m`;
+  const hours = Math.floor(secs / 3600);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  return rest ? `${days}d ${rest}h` : `${days}d`;
+};
+
 /* ----------------------------------------------------------------- render */
 let AUTHED = false;
 let LAST = null;
@@ -463,7 +478,7 @@ function renderAlerts(all) {
     chips.join("") +
     (PROBLEM_FILTER.size
       ? `<button type="button" class="alertclear" data-act="clear-problems">clear filter ${ICON_X}</button>`
-      : `<span class="alertnote">click one to show only those</span>`);
+      : `<span class="alertnote">click a status to filter</span>`);
   bar.hidden = false;
 }
 
@@ -712,6 +727,14 @@ function nodeFacts(n) {
   const price = n.price != null ? `<span class="price">${money(n.price, n.currency)}<span class="cyc">${cycleLabel(n.cycle)}</span></span>` : "";
 
   const up = uptimeLabel(n.uptimeDays);
+  // a down node's age comes from its last status write; Beszel freezes that while down
+  const downFor = down ? downLabel(n.downSince) : null;
+  const lastReading = frozen && n.frozen ? `last reading ${esc(fmtWhen(n.frozen))}` : "";
+  const downTip = downFor
+    ? `down ${downFor}<div class='tip-dim'>since Beszel's last write for this system${
+        lastReading ? ` · ${lastReading}` : ""
+      } · editing the system resets the timer</div>`
+    : "";
 
   // why there is no live reading, and when the one on show was taken
   const statusTip = error
@@ -742,6 +765,8 @@ function nodeFacts(n) {
     renewClass,
     price,
     up,
+    downFor,
+    downTip,
     statusTip,
   };
 }
@@ -750,7 +775,13 @@ function nodeFacts(n) {
  *  for a table too narrow to keep its uptime column */
 function statusPill(n, f, uptime = false) {
   const cls = f.alive ? "up" : f.down ? "down" : f.error ? "error" : "unknown";
-  const tip = f.statusTip || (uptime && f.alive && f.shown && f.up ? `up ${f.up}` : "");
+  const tip =
+    f.statusTip ||
+    (uptime && f.down && f.downFor
+      ? `down ${f.downFor}`
+      : uptime && f.alive && f.shown && f.up
+        ? `up ${f.up}`
+        : "");
   return `<span class="status ${cls}${tip ? " has-tip" : ""}"${tip ? ` data-tip="${esc(tip)}"` : ""}>
         <span class="dot"></span>${esc(n.status)}
       </span>`;
@@ -767,7 +798,7 @@ const yabsButton = (n) =>
 
 function card(n, i) {
   const f = nodeFacts(n);
-  const { down, shown, la, loadPct, loadTip, memTip, swapPct, hasSwap, swapTip, diskTip, cpuTip, renewal, price, up } = f;
+  const { down, alive, error, shown, la, loadPct, loadTip, memTip, swapPct, hasSwap, swapTip, diskTip, cpuTip, renewal, price, up, downFor, downTip } = f;
 
   // grouped in a div so the glyph and its value stay together when the row wraps
   const spec = (k, label, val, tip = "", family = null) =>
@@ -827,7 +858,10 @@ function card(n, i) {
 
     <div class="card-foot">
       <span>${[
-        shown && up ? `<span class="dim">up</span> ${up}` : "",
+        (alive || error) && shown && up ? `<span class="dim">up</span> ${up}` : "",
+        down && downFor
+          ? `<span class="has-tip" data-tip="${esc(downTip)}"><span class="dim">down</span> <span class="downval">${downFor}</span></span>`
+          : "",
         n.owned ? `<span class="dim">owned</span> ${esc(n.owned)}` : "",
         renewal,
       ]
@@ -955,9 +989,14 @@ const COLUMNS = [
   },
   {
     key: "up",
-    label: "up",
+    label: "up / down",
     sort: (n) => n.uptimeDays,
-    cell: (n, f) => (f.shown && f.up ? tipped(f.up, n.owned ? `owned ${esc(n.owned)}` : "") : BLANK),
+    cell: (n, f) =>
+      f.down && f.downFor
+        ? `<span class="spec-tip downval" data-tip="${esc(f.downTip)}">down ${esc(f.downFor)}</span>`
+        : (f.alive || f.error) && f.shown && f.up
+          ? tipped(f.up, n.owned ? `owned ${esc(n.owned)}` : "")
+          : BLANK,
   },
   {
     key: "price",

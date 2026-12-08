@@ -20,7 +20,8 @@ import {
 } from "../config.ts";
 import * as logo from "../logo.ts";
 import { specsFrom } from "../format.ts";
-import { liveMetrics } from "../view.ts";
+import { frozenReading } from "../view.ts";
+import { diskSpecOf, syncExisting } from "../sync.ts";
 import { mockInventory } from "../mock.ts";
 
 const brief = (r: yabs.YabsRun) => ({ id: r.id, at: r.at });
@@ -89,6 +90,7 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
         public: inv.meta.public,
         publicFields: PUBLIC_FIELDS,
         currency: inv.meta.currency,
+        sync: inv.meta.sync,
         updated: inv.meta.updated,
       });
     }
@@ -148,6 +150,23 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
         const known = store.isCurrencyCode(base) && (CURRENCY_CODES.size === 0 || CURRENCY_CODES.has(base));
         if (!known) return json({ error: `“${base}” is not a currency code` }, 400);
       }
+      // scheduled refresh: only the console owns these two fields; last run stays server-side
+      const hasSync = !!body.sync && typeof body.sync === "object";
+      const rawSync = (hasSync ? body.sync : {}) as Record<string, unknown>;
+      const nextSync = { ...inv.meta.sync };
+      if (hasSync) {
+        if (rawSync.enabled !== undefined) {
+          if (typeof rawSync.enabled !== "boolean") return json({ error: "sync.enabled must be true or false" }, 400);
+          nextSync.enabled = rawSync.enabled;
+        }
+        if (rawSync.minutes !== undefined) {
+          const minutes = Number(rawSync.minutes);
+          if (!Number.isFinite(minutes) || minutes < 5 || minutes > 1440) {
+            return json({ error: "sync interval must be between 5 and 1440 minutes" }, 400);
+          }
+          nextSync.minutes = Math.round(minutes);
+        }
+      }
       if (hasLogo) {
         if (!isLogoMode(logoMode)) return json({ error: `unknown logo mode “${logoMode}”` }, 400);
         if (logoMode === "custom" && !logoCustom.trim())
@@ -170,6 +189,7 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
           logo: hasLogo ? { mode: logoMode as "auto" | "custom", custom: logoCustom, wordmark } : inv.meta.logo,
           public: nextPublic,
           currency: nextCurrency,
+          sync: nextSync,
         },
       });
       return json({
@@ -180,6 +200,7 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
         logo: saved.meta.logo,
         public: saved.meta.public,
         currency: saved.meta.currency,
+        sync: saved.meta.sync,
         lines: logo.art(saved.meta).length,
       });
     }
@@ -236,25 +257,23 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
 
   if (path === "/api/admin/refresh" && req.method === "POST") {
     const snap = await beszel.snapshot(true);
-    const byId = new Map(snap.systems.map((s) => [s.id, s]));
-    let frozen = 0;
-    for (const node of inv.nodes) {
-      const sys = node.id ? byId.get(node.id) : null;
-      if (!sys) continue;
-      const specs = specsFrom(sys.details);
-      node.cpu = specs.cpu || node.cpu;
-      node.ram = specs.ram || node.ram;
-      node.os = specs.os || node.os;
-      node.cores = specs.cores || node.cores;
-      node.threads = specs.threads || node.threads;
-      node.cpuModel = specs.cpuModel || node.cpuModel;
-      node.arch = specs.arch || node.arch;
-      node.syncedAt = snap.at;
-      node.lastLive = { at: snap.at, ...liveMetrics(sys) };
-      frozen++;
-    }
-    if (frozen) await store.save(inv);
-    return json({ ok: snap.ok, at: snap.at, error: snap.error || null, systems: snap.systems.length });
+    const { updated } = snap.ok ? syncExisting(inv, snap) : { updated: 0 };
+    inv.meta.sync = {
+      ...inv.meta.sync,
+      lastAt: snap.at,
+      lastOk: snap.ok,
+      lastCaptured: snap.ok ? updated : 0,
+      lastError: snap.ok ? null : snap.error || "Beszel unreachable",
+    };
+    await store.save(inv, { touch: false });
+    return json({
+      ok: snap.ok,
+      at: snap.at,
+      error: snap.error || null,
+      systems: snap.systems.length,
+      updated,
+      sync: inv.meta.sync,
+    });
   }
 
   // create inventory rows for untracked systems, specs from system_details
@@ -265,24 +284,9 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
 
     const byId = new Map(snap.systems.map((s) => [s.id, s]));
     let added = 0;
-    let refreshed = 0;
 
-    // specs come from the hub every sync; overrides are left untouched
-    for (const node of inv.nodes) {
-      const d = node.id ? byId.get(node.id)?.details : undefined;
-      if (!d) continue;
-      const specs = specsFrom(d);
-      node.cpu = specs.cpu || node.cpu;
-      node.ram = specs.ram || node.ram;
-      node.os = specs.os || node.os;
-      node.cores = specs.cores || node.cores;
-      node.threads = specs.threads || node.threads;
-      node.cpuModel = specs.cpuModel || node.cpuModel;
-      node.arch = specs.arch || node.arch;
-      node.syncedAt = snap.at;
-      node.lastLive = { at: snap.at, ...liveMetrics(byId.get(node.id!)!) };
-      refreshed++;
-    }
+    // refresh existing rows only; discovery stays below and is still explicit
+    const { updated: refreshed } = syncExisting(inv, snap);
 
     // a linked row claims its system; anything unclaimed imports onto a free slug
     const linked = new Set(inv.nodes.filter((n) => n.id).map((n) => n.id as string));
@@ -294,8 +298,18 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
       for (let i = 2; taken.has(slug); i++) slug = `${base.slice(0, 45)}-${i}`;
       taken.add(slug);
       // a new row starts hidden: the operator decides what the public page shows
+      const reading = frozenReading(s);
       inv.nodes.push(
-        store.normalize({ id: s.id, label: s.name, slug, hidden: true, ...specsFrom(s.details), syncedAt: snap.at }),
+        store.normalize({
+          id: s.id,
+          label: s.name,
+          slug,
+          hidden: true,
+          ...specsFrom(s.details),
+          disk: diskSpecOf(s) || undefined,
+          lastLive: reading ? { at: snap.at, ...reading } : undefined,
+          syncedAt: snap.at,
+        }),
       );
       added++;
     }
@@ -303,8 +317,15 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
     // rows pointing at a system the hub no longer has: link kept, counted
     const missing = inv.nodes.filter((n) => n.id && !byId.has(n.id)).map((n) => n.slug);
 
-    await store.save(inv);
-    return json({ ok: true, added, refreshed, total: inv.nodes.length, missing });
+    inv.meta.sync = {
+      ...inv.meta.sync,
+      lastAt: snap.at,
+      lastOk: true,
+      lastCaptured: refreshed,
+      lastError: null,
+    };
+    await store.save(inv, { touch: false });
+    return json({ ok: true, added, refreshed, total: inv.nodes.length, missing, sync: inv.meta.sync });
   }
 
   // ---- benchmark runs for one node: list, add, delete
@@ -424,7 +445,8 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
         const snap = await beszel.snapshot();
         // freeze the old system's reading before the link moves
         const old = prev?.id ? snap.systems.find((s) => s.id === prev.id) : null;
-        if (old) merged.lastLive = { at: snap.at, ...liveMetrics(old) };
+        const oldReading = old ? frozenReading(old) : null;
+        if (oldReading) merged.lastLive = { at: snap.at, ...oldReading };
         const found = merged.id ? snap.systems.find((s) => s.id === merged.id) : null;
         if (found) {
           const specs = specsFrom(found.details);
@@ -436,7 +458,10 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
           merged.cpuModel = specs.cpuModel || merged.cpuModel;
           merged.arch = specs.arch || merged.arch;
           merged.syncedAt = snap.at;
-          merged.lastLive = { at: snap.at, ...liveMetrics(found) };
+          // a new link starts from that system's own reading, or none
+          const foundReading = frozenReading(found);
+          merged.lastLive = foundReading ? { at: snap.at, ...foundReading } : undefined;
+          merged.disk = diskSpecOf(found) || undefined;
         }
       }
       // stamp editedAt when an existing note's text actually changed

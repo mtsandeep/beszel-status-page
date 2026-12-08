@@ -41,6 +41,7 @@ No Beszel hub yet? Start it with just `-e ADMIN_PASSWORD=…` and `-e MOCK=1` �
 * A reverse proxy has to pass `Host` through unchanged, or set `X-Forwarded-Host` to the original, because saves in `/admin` are checked against it. nginx rewrites `Host` by default (`proxy_set_header Host $host;` keeps it); Caddy and Traefik pass it through. If this is wrong, every save answers `403` with a message naming both hosts.
 * `PORT` — default `4317`.
 * `DATA_DIR` — default `/data`, which is where the volume mounts.
+* `LIVE_SNAPSHOT_MINUTES` — seeds the default interval for the console's scheduled refresh (specs + last-known readings). Default `60`; `0` disables it. After first boot the value in `/admin/settings` wins.
 * `MOCK=1` — synthetic fleet, for a look without a hub.
 * `FX=off` — skip the daily reference-rate fetch; totals convert from the built-in table instead.
 

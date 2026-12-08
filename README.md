@@ -14,6 +14,7 @@ Docker image `mtsandeep/beszel-status-page` · project homepage <https://beszel-
 - **What is wrong, at a glance** — an alert bar under the fleet title counts the boxes that are down or in error and narrows the page to them in one click. While everything is up, it is not there.
 - **Groups** — put boxes in public groups, which every visitor sees, or private ones, which only you see while logged in to the console. Click a group to cluster the fleet by it.
 - **A console** at `/admin` — edit every field, keep timestamped notes per node, paste YABS benchmark reports, sync the fleet from Beszel.
+- **Optional scheduled refresh** — every 5–1440 minutes from settings: updates specs and the last-known reading of **existing** linked nodes, never adds or removes servers.
 - **No database** — the app reads Beszel over its API and keeps everything else in `data/inventory.json`, so your fleet is a file you can diff.
 
 ## Before you start
