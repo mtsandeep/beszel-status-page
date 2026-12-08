@@ -1459,8 +1459,9 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   color: var(--dimmer);
 }
 
-.kv { display: flex; gap: 10px; font-size: 12px; margin: 4px 0; flex-wrap: wrap; }
-.kv span:first-child { color: var(--dimmer); min-width: 96px; }
+.kv { display: flex; gap: 8px; font-size: 12px; flex-wrap: wrap; width: max-content; max-width: 100%; }
+.kv-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.kv span:first-child { color: var(--dimmer); }
 /* tooltip sections: one per volume, so a multi-disk host stays readable */
 .tip-sec + .tip-sec {
   margin-top: 7px;
