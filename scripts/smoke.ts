@@ -336,6 +336,62 @@ ok("override cleared when blank", `${r.j.node?.overrides === undefined ? "undefi
 r = await call(`/api/admin/node/${TMP}`, { method: "DELETE" });
 ok("override test node removed", r.status);
 
+// archive round-trip: freeze a row — renewal kept, owned frozen, tiles drop it, sync skips it
+r = await call(`/api/admin/node/${TMP}`, {
+  method: "PUT",
+  body: JSON.stringify({ label: "smoke archive", boughtOn: "2019-01-01", renewsOn: "2020-01-01", price: 100, cycle: "monthly", hidden: false }),
+});
+ok("archive fixture created", `${r.status} renews=${r.j.node?.renewsOn}`);
+check(r.status === 200 && r.j.node?.renewsOn === "2020-01-01", "the archive fixture did not take its renewal date");
+// the spend tile only exists while pricing is published — flip it on for the block, then back
+const keepSettings = await call("/api/admin/settings");
+const pricingKeep = keepSettings.j.public;
+await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keepSettings.j, public: { ...pricingKeep, pricing: true } }) });
+const before = await (await fetch(BASE + "/api/summary")).json();
+r = await call(`/api/admin/node/${TMP}/archive`, { method: "POST", body: JSON.stringify({ on: "2026-06-01" }) });
+ok("archived", `${r.status} on=${r.j.node?.archivedOn} renews=${r.j.node?.renewsOn ?? "kept"}`);
+check(r.status === 200 && r.j.node?.archivedOn === "2026-06-01", "archive did not stamp the date it was given", String(r.j.node?.archivedOn));
+check(r.j.node?.renewsOn === "2020-01-01", "archive did not keep the renewal date", String(r.j.node?.renewsOn));
+r = await call("/api/summary");
+// the summary carries no slug: the public row is found by label
+const arc = r.j.nodes.find((n: any) => n.label === "smoke archive");
+const monthlyOf = (t: any) => Object.values(t?.monthly || {}).reduce((a: number, b: any) => a + Number(b), 0);
+ok("public archived row", arc ? `status=${arc.status} on=${arc.archivedOn} owned=${arc.owned} renew=${arc.daysToRenewal}` : "missing");
+check(arc && arc.status === "archived" && arc.archivedOn === "2026-06-01", "the archived row is not projected as archived", JSON.stringify(arc ? { status: arc.status, archivedOn: arc.archivedOn } : null));
+check(arc && arc.daysToRenewal == null, "an archived row still carries a renewal countdown");
+// bought 2019-01-01 → archived 2026-06-01: owned freezes at 7y 4m
+check(arc && /^7y/.test(arc.owned || ""), "the owned duration did not freeze at the archived-on date", String(arc?.owned));
+check(before.totals?.nodes === (r.j.totals?.nodes ?? 0) + 1, "the fleet tile still counts the archived row", `${before.totals?.nodes} -> ${r.j.totals?.nodes}`);
+check(monthlyOf(before.totals) > monthlyOf(r.j.totals), "the spend tile did not drop the archived row", `${monthlyOf(before.totals)} -> ${monthlyOf(r.j.totals)}`);
+await call("/api/admin/settings", { method: "PUT", body: JSON.stringify({ ...keepSettings.j, public: pricingKeep }) });
+// an archived row sinks to the end of the list, whatever its label
+r = await call(`/api/admin/node/smoke-zzz`, { method: "PUT", body: JSON.stringify({ label: "smoke zzz active", hidden: false }) });
+r = await call("/api/summary");
+const labels = r.j.nodes.map((n: any) => n.label);
+check(
+  labels[labels.length - 1] === "smoke archive" && labels.indexOf("smoke zzz active") < labels.length - 1,
+  "the archived row does not sink to the end of the list",
+  labels.join(", "),
+);
+ok("archived sinks to last", labels.join(" | "));
+r = await call(`/api/admin/node/smoke-zzz`, { method: "DELETE" });
+// a refresh pass must not touch the frozen row
+const st1 = await call("/api/admin/state");
+const frozen = st1.j.inventory.nodes.find((n: any) => n.slug === TMP);
+await call("/api/admin/refresh", { method: "POST" });
+const st2 = await call("/api/admin/state");
+const thaw = st2.j.inventory.nodes.find((n: any) => n.slug === TMP);
+ok("frozen through refresh", `${frozen?.syncedAt ?? "—"} -> ${thaw?.syncedAt ?? "—"}`);
+check(
+  (frozen?.syncedAt || null) === (thaw?.syncedAt || null) && JSON.stringify(frozen?.lastLive || null) === JSON.stringify(thaw?.lastLive || null),
+  "a refresh pass changed an archived row's syncedAt or lastLive",
+);
+r = await call(`/api/admin/node/${TMP}/unarchive`, { method: "POST" });
+ok("unarchived", `${r.status} archived=${r.j.node?.archived} on=${r.j.node?.archivedOn ?? "cleared"} renews=${r.j.node?.renewsOn}`);
+check(r.status === 200 && !r.j.node?.archived && !r.j.node?.archivedOn && r.j.node?.renewsOn === "2020-01-01", "unarchive lost the renewal date or left archive fields behind");
+r = await call(`/api/admin/node/${TMP}`, { method: "DELETE" });
+ok("archive test node removed", r.status);
+
 // pages + assets
 for (const p of ["/", "/admin", "/admin/settings", "/settings.js", "/onboard.js", "/console.js", "/style.css", "/themes.css", "/app.js", "/admin.js", "/ytabs.js", "/theme.js", "/vendor/tippy.umd.min.js", "/nope", "/../server.ts"]) {
   const res = await fetch(BASE + p);

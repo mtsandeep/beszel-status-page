@@ -18,6 +18,8 @@ export function syncExisting(inv: store.Inventory, snap: beszel.Snapshot): SyncR
   let updated = 0;
 
   for (const node of inv.nodes) {
+    // an archived row is frozen: never updated, even while its system is still on the hub
+    if (node.archived) continue;
     const sys = node.id ? byId.get(node.id) : null;
     if (!sys) continue; // a system that left the hub keeps its last known specs
     let touched = false;

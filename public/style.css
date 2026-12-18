@@ -449,6 +449,8 @@ body {
 /* linked to a system the hub no longer has: a fault, and static like a down box */
 .status.error { color: var(--down); }
 .status.error .dot { animation: none; }
+/* archived: the archive mark alone, no dot — quiet and neutral */
+.status.archived { color: var(--dimmer); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
 .card-sub {
@@ -551,6 +553,8 @@ body {
 .renew { color: var(--dim); }
 .renew.warn { color: var(--amber); }
 .renew.crit { color: var(--red); text-shadow: 0 0 8px rgba(var(--red-rgb), 0.5); }
+/* the retirement date stands in for the renewal countdown */
+.renew.archived { color: var(--dimmer); }
 .downval { color: var(--down); }
 .price { color: var(--ink); }
 .price .cyc { color: var(--dimmer); }
@@ -569,6 +573,11 @@ body {
   border-color: var(--line-hot);
   box-shadow: var(--glow);
 }
+/* the placeholder where a charts link would be: same face, no promise */
+.card span.jump.none { color: var(--dimmer); font-size: 11px; border: var(--line-w) dashed var(--line); padding: 3px 8px; white-space: nowrap; }
+
+/* an archived card: the bars are a record, not a heartbeat */
+.card.archived .meters { opacity: 0.55; }
 
 .purpose {
   margin: 10px 14px 0;
@@ -1103,6 +1112,20 @@ body {
 }
 .modal-body { margin: 0 0 16px; font-size: 12px; line-height: 1.55; color: var(--dim); }
 .modal-body strong { color: var(--ink); font-weight: 400; }
+/* the one-field prompt row inside #modal */
+.modal-input { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
+.modal-input label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dimmer); white-space: nowrap; }
+.modal-input input {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+  padding: 7px 8px;
+  flex: 1;
+  min-width: 0;
+  color-scheme: inherit;
+}
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* keeps its height when there is nothing to delete, so the modal never resizes */
 .modal-actions.off { visibility: hidden; }
@@ -1522,6 +1545,15 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   color: var(--magenta);
 }
 .nf-title .nf-private .ico { width: 12px; height: 12px; vertical-align: 0; }
+/* archived: quiet and neutral, a state rather than a fault */
+.nf-archived {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-right: 6px;
+  color: var(--dimmer);
+}
+.nf-title .nf-archived .ico { width: 12px; height: 12px; vertical-align: 0; }
 .nf-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dimmer); }

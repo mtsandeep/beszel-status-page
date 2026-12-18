@@ -141,3 +141,55 @@ export function confirmModal({ title = "are you sure?", message = "", okLabel = 
     wrap.querySelector('[data-modal="cancel"]').focus();
   });
 }
+
+/** promise-based one-field prompt on the `#modal` backdrop (the page must carry the
+ *  `#modal-input` row). Resolves the field value, or null on cancel. The ok button loses
+ *  its danger styling while the prompt is up. */
+export function promptModal({
+  title = "",
+  message = "",
+  okLabel = "ok",
+  label = "date",
+  type = "date",
+  value = "",
+} = {}) {
+  return new Promise((resolve) => {
+    const wrap = $("#modal");
+    const ok = wrap.querySelector('[data-modal="ok"]');
+    const row = $("#modal-input");
+    const field = $("#modal-input-field");
+    $("#modal-title").textContent = title;
+    $("#modal-body").textContent = message;
+    $("#modal-input-label").textContent = label;
+    row.hidden = false;
+    field.type = type;
+    field.value = value;
+    ok.textContent = okLabel;
+    ok.classList.remove("danger");
+    wrap.hidden = false;
+    requestAnimationFrame(() => wrap.classList.add("open"));
+
+    const close = (val) => {
+      row.hidden = true;
+      field.value = "";
+      ok.classList.add("danger");
+      wrap.classList.remove("open");
+      setTimeout(() => (wrap.hidden = true), 160);
+      wrap.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKey);
+      resolve(val);
+    };
+    const onClick = (e) => {
+      const role = e.target.closest("[data-modal]")?.dataset.modal;
+      if (role === "ok") close(field.value);
+      else if (role === "cancel" || e.target === wrap) close(null);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close(null);
+      else if (e.key === "Enter") close(field.value);
+    };
+    wrap.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey);
+    field.focus();
+  });
+}

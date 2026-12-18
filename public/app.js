@@ -388,6 +388,7 @@ const ICON_CHART = `<svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="t
 const ICON_GROUP = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 3.3a.9.9 0 0 1 .9-.9h2.4l1.1 1.2h3.9a.9.9 0 0 1 .9.9v4.3a.9.9 0 0 1-.9.9H2.3a.9.9 0 0 1-.9-.9Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
 const ICON_LOCK = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><rect x="2.6" y="5.4" width="6.8" height="4.4" rx=".8" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4.2 5.4V4a1.8 1.8 0 0 1 3.6 0v1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>`;
 const ICON_X = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3.2 3.2 8.8 8.8M8.8 3.2 3.2 8.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICON_ARCHIVE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.6 2.2h8.8v2H1.6zM2.4 4.2v5.6h7.2V4.2M4.8 6.1h2.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /* An empty fleet, as this terminal would show one: a rack with nothing racked and its power light
    still waiting. Drawn with the page's own characters, so every theme recolours it. */
@@ -435,7 +436,7 @@ const problemRank = (status) => {
  *  A kind that has resolved since the last poll leaves the filter by itself. */
 function renderAlerts(all) {
   const counts = new Map();
-  for (const n of all) if (n.status !== "up") counts.set(n.status, (counts.get(n.status) || 0) + 1);
+  for (const n of all) if (n.status !== "up" && n.status !== "archived") counts.set(n.status, (counts.get(n.status) || 0) + 1);
   for (const kind of [...PROBLEM_FILTER]) if (!counts.has(kind)) PROBLEM_FILTER.delete(kind);
 
   const bar = $("#alerts");
@@ -627,6 +628,7 @@ function nodeFacts(n) {
   const down = n.status === "down";
   const error = n.status === "error";
   const alive = n.status === "up";
+  const archived = Boolean(n.archived) || n.status === "archived";
   // a frozen reading is drawn exactly like a live one; the pill is what says it is stale
   const frozen = Boolean(n.frozen);
   const shown = alive || frozen;
@@ -694,14 +696,20 @@ function nodeFacts(n) {
       }`
     : "";
 
-  // the countdown on its own, and how urgent it reads. The card spells the word out; the table has a header for it
+  // the countdown on its own, and how urgent it reads. The card spells the word out; the table has a header for it.
+  // the archived chip replaces the countdown, shown regardless of the renewals toggle
+  const archivedChip = archived
+    ? `<span class="renew archived">archived${n.archivedOn ? ` ${esc(fmtDay(n.archivedOn))}` : ""}</span>`
+    : "";
   const renewIn = n.daysToRenewal == null ? null : n.daysToRenewal <= 0 ? "due" : `T-${n.daysToRenewal}d`;
   const renewClass = n.daysToRenewal == null ? "" : n.daysToRenewal <= 7 ? "crit" : n.daysToRenewal <= 30 ? "warn" : "";
-  const renewal = !SHOW.renewals
-    ? ""
-    : renewIn == null
-      ? `<span class="renew">renewal --</span>`
-      : `<span class="renew ${renewClass}">renew ${renewIn}</span>`;
+  const renewal = archived
+    ? archivedChip
+    : !SHOW.renewals
+      ? ""
+      : renewIn == null
+        ? `<span class="renew">renewal --</span>`
+        : `<span class="renew ${renewClass}">renew ${renewIn}</span>`;
 
   const price = n.price != null ? `<span class="price">${money(n.price, n.currency)}<span class="cyc">${cycleLabel(n.cycle)}</span></span>` : "";
 
@@ -710,16 +718,19 @@ function nodeFacts(n) {
   const downFor = down && n.downSince != null ? fmtAge(n.downSince) : null;
 
   // why there is no live reading, and when the one on show was taken
-  const statusTip = error
-    ? `${n.linked ? "no connected beszel system found" : "not connected to beszel"}${
-        frozen ? `<div class='tip-dim'>frozen ${esc(fmtWhen(n.frozen))}</div>` : ""
-      }`
-    : "";
+  const statusTip = archived
+    ? `archived${n.archivedOn ? ` on ${esc(fmtDay(n.archivedOn))}` : ""}<div class='tip-dim'>record frozen — no live readings</div>`
+    : error
+      ? `${n.linked ? "no connected beszel system found" : "not connected to beszel"}${
+          frozen ? `<div class='tip-dim'>frozen ${esc(fmtWhen(n.frozen))}</div>` : ""
+        }`
+      : "";
 
   return {
     down,
     error,
     alive,
+    archived,
     frozen,
     shown,
     memTip,
@@ -744,8 +755,10 @@ function nodeFacts(n) {
 }
 
 /** the status pill. An error explains itself on hover; with `uptime` set, so does a running node —
- *  for a table too narrow to keep its uptime column */
+ *  for a table too narrow to keep its uptime column. An archived row draws the archive mark
+ *  alone, no dot and no word. */
 function statusPill(n, f, uptime = false) {
+  if (f.archived) return `<span class="status archived has-tip" data-tip="${esc(f.statusTip)}">${ICON_ARCHIVE}</span>`;
   const cls = f.alive ? "up" : f.down ? "down" : f.error ? "error" : "unknown";
   const tip = f.statusTip || (uptime && f.alive && f.shown && f.up ? `up ${f.up}` : "");
   return `<span class="status ${cls}${tip ? " has-tip" : ""}"${tip ? ` data-tip="${esc(tip)}"` : ""}>
@@ -764,7 +777,7 @@ const yabsButton = (n) =>
 
 function card(n, i) {
   const f = nodeFacts(n);
-  const { down, alive, error, shown, la, loadPct, loadTip, memTip, swapPct, hasSwap, swapTip, diskTip, cpuTip, renewal, price, up, downFor } = f;
+  const { down, alive, error, archived, shown, la, loadPct, loadTip, memTip, swapPct, hasSwap, swapTip, diskTip, cpuTip, renewal, price, up, downFor } = f;
 
   // grouped in a div so the glyph and its value stay together when the row wraps
   const spec = (k, label, val, tip = "", family = null) =>
@@ -784,7 +797,7 @@ function card(n, i) {
     spec("os", "os", n.os, "", n.osFamily),
   ].join("");
 
-  return `<article class="card ${down ? "down" : ""}" style="animation-delay:${i * 45}ms">
+  return `<article class="card ${down ? "down" : ""}${archived ? " archived" : ""}" style="animation-delay:${i * 45}ms">
     <div class="card-top">
       <span class="card-name" title="${esc(n.label)}">${esc(n.label)}</span>
       ${yabsButton(n)}
@@ -837,9 +850,13 @@ function card(n, i) {
     </div>
 
     ${
-      AUTHED && n.beszelUrl
+      AUTHED
         ? `<div class="card-foot" style="border:0;margin-top:9px;padding-top:0">
-             <a class="jump" href="${esc(n.beszelUrl)}" target="_blank" rel="noopener">${ICON_CHART} charts on beszel</a>
+             ${
+               n.beszelUrl
+                 ? `<a class="jump" href="${esc(n.beszelUrl)}" target="_blank" rel="noopener">${ICON_CHART} charts on beszel</a>`
+                 : `<span class="jump none" title="no beszel system linked">${ICON_CHART} no beszel system</span>`
+             }
              ${shown ? `<span class="dim">${esc(n.location || "")}</span>` : ""}
            </div>`
         : ""
@@ -848,8 +865,10 @@ function card(n, i) {
 }
 
 /* ------------------------------------------------------------- table view */
-/** what a node is in the status column: the faults first, then whatever else is not "up", then "up" */
-const statusRank = (n) => (n.status === "down" ? 0 : n.status === "error" ? 1 : n.status === "up" ? 3 : 2);
+/** what a node is in the status column: the faults first, then whatever else is not "up",
+ *  then "up", archived last */
+const statusRank = (n) =>
+  n.status === "down" ? 0 : n.status === "error" ? 1 : n.status === "up" ? 3 : n.status === "archived" ? 4 : 2;
 const BLANK = `<span class="dim">—</span>`;
 /** the muted second line of a tooltip */
 const tipDim = (text) => `<div class='tip-dim'>${text}</div>`;
@@ -982,7 +1001,14 @@ const COLUMNS = [
     label: "renew",
     when: () => SHOW.renewals,
     sort: (n) => n.daysToRenewal,
-    cell: (n, f) => (f.renewIn == null ? BLANK : `<span class="renew ${f.renewClass}">${f.renewIn}</span>`),
+    cell: (n, f) =>
+      f.archived
+        ? n.archivedOn
+          ? `<span class="renew archived">${esc(fmtDay(n.archivedOn))}</span>`
+          : BLANK
+        : f.renewIn == null
+          ? BLANK
+          : `<span class="renew ${f.renewClass}">${f.renewIn}</span>`,
   },
   {
     key: "purpose",
@@ -1003,6 +1029,10 @@ function sortNodes(nodes) {
   if (!col?.sort) return nodes;
   const none = (v) => v == null || v === "";
   return [...nodes].sort((a, b) => {
+    // archived rows sink to the end whatever the column runs; among themselves
+    // they keep the column's order like everyone else
+    const arch = Number(Boolean(a.archived)) - Number(Boolean(b.archived));
+    if (arch) return arch;
     const x = col.sort(a);
     const y = col.sort(b);
     // a blank is never "small": it goes last whichever way the column runs

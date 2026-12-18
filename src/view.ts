@@ -83,11 +83,14 @@ export function frozenReading(s: beszel.LiveSystem): LiveMetrics | null {
   return m.cpuPct != null && m.memPct != null && m.diskPct != null && m.disks.length > 0 ? m : null;
 }
 
-export function ownedFor(boughtOn?: string): string | null {
+export function ownedFor(boughtOn?: string, endOn?: string): string | null {
   if (!boughtOn) return null;
   const start = Date.parse(`${boughtOn}T00:00:00Z`);
   if (Number.isNaN(start)) return null;
-  const days = Math.floor((Date.now() - start) / 86_400_000);
+  // an archived row stops at its archived-on date; a future date never pre-counts
+  const endMs = endOn ? Date.parse(`${endOn}T00:00:00Z`) : Date.now();
+  const end = Number.isNaN(endMs) ? Date.now() : Math.min(endMs, Date.now());
+  const days = Math.floor((end - start) / 86_400_000);
   if (days < 0) return null;
   if (days < 30) return `${days}d`;
   const months = Math.floor(days / 30.44);
@@ -97,8 +100,8 @@ export function ownedFor(boughtOn?: string): string | null {
   return m ? `${y}y ${m}m` : `${y}y`;
 }
 
-/** the current cycle's end, so a past date means "renewed", not "overdue" */
-const daysToRenewal = (n: Node) => store.daysUntil(store.nextRenewal(n) ?? undefined);
+/** the current cycle's end, so a past date means "renewed", not "overdue"; an archived row has none */
+const daysToRenewal = (n: Node) => (n.archived ? null : store.daysUntil(store.nextRenewal(n) ?? undefined));
 
 export function publicNode(
   node: Node,
@@ -109,21 +112,24 @@ export function publicNode(
   show: PublicMap = PUBLIC_SAFE,
   groups: Group[] = [],
 ) {
-  const d = live?.details;
+  // an archived row never reads the hub for readings; the live match is only
+  // still consulted for the charts link, while the system exists
+  const liveRead = node.archived ? null : live;
+  const d = liveRead?.details;
 
   // A live reading when the system is up. When it is down, the last good reading
   // frozen in inventory.json; failing that, the percentages systems.info still
   // carries. Both are drawn as stale, never as live.
   let m: LiveMetrics | Record<string, any> | null = null;
   let frozenAt: string | null = null;
-  if (live?.status === "up") {
-    m = liveMetrics(live);
+  if (liveRead?.status === "up") {
+    m = liveMetrics(liveRead);
   } else if (node.lastLive) {
     m = node.lastLive;
     frozenAt = node.lastLive.at;
-  } else if (live?.status === "down") {
-    m = liveMetrics(live, { stale: true });
-    frozenAt = live.updated ? new Date(live.updated).toISOString() : null;
+  } else if (liveRead?.status === "down") {
+    m = liveMetrics(liveRead, { stale: true });
+    frozenAt = liveRead.updated ? new Date(liveRead.updated).toISOString() : null;
   }
   const disks = m?.disks || [];
   const liveDisk = diskSpec(disks);
@@ -147,18 +153,20 @@ export function publicNode(
     bandwidth: node.bandwidth || null,
     purpose: node.purpose || null,
     // the date itself stays private
-    owned: ownedFor(node.boughtOn),
+    owned: ownedFor(node.boughtOn, node.archived ? node.archivedOn : undefined),
     price: node.price ?? null,
     currency: node.currency || DEFAULT_CURRENCY,
     cycle: node.cycle || "monthly",
     daysToRenewal: daysToRenewal(node),
     // liveness only — charts stay on beszel; with no live system the card shows the frozen reading
-    status: live ? live.status : "error",
+    status: node.archived ? "archived" : liveRead ? liveRead.status : "error",
     // Beszel stops rewriting systems.updated while a system is down, so it is the down
     // transition; an edit to the system record rewrites it. Approximate by one sample.
-    downSince: live && live.status === "down" && live.updated ? live.updated : null,
+    downSince: liveRead && liveRead.status === "down" && liveRead.updated ? liveRead.updated : null,
     linked: Boolean(node.id),
     frozen: frozenAt,
+    archived: Boolean(node.archived),
+    archivedOn: node.archivedOn || null,
     cpuPct: m?.cpuPct ?? null,
     memPct: m?.memPct ?? null,
     diskPct: m?.diskPct ?? null,
@@ -198,7 +206,8 @@ export function publicNode(
   const inGroups = visibleGroups(groups, authed).filter((g) => node.groups?.includes(g.id));
   if (inGroups.length) out.groups = inGroups;
 
-  if (authed) out.beszelUrl = live ? `${hub}/system/${live.id}` : hub || null;
+  // null when the link is gone: the client draws a "no beszel system" placeholder
+  if (authed) out.beszelUrl = live ? `${hub}/system/${live.id}` : null;
   // a benchmark handle exists only when there are runs; it is a hash, never the slug
   if (yabsCount > 0 && show.benchmarks) {
     out.yabsId = yabs.pubId(node.slug);

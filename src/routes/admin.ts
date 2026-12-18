@@ -314,8 +314,9 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
       added++;
     }
 
-    // rows pointing at a system the hub no longer has: link kept, counted
-    const missing = inv.nodes.filter((n) => n.id && !byId.has(n.id)).map((n) => n.slug);
+    // rows pointing at a system the hub no longer has: link kept, counted. An archived
+    // row losing its system is the retirement it records, not a fault
+    const missing = inv.nodes.filter((n) => n.id && !n.archived && !byId.has(n.id)).map((n) => n.slug);
 
     inv.meta.sync = {
       ...inv.meta.sync,
@@ -405,6 +406,52 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
       return json({ ok: true });
     }
     return json({ error: "method not allowed" }, 405);
+  }
+
+  // ---- archive / unarchive: the retirement switch. Archived rows are frozen — sync skips them,
+  // the record stays even if its beszel system is deleted, and the renewal date stops rolling
+  const archiveMatch = path.match(/^\/api\/admin\/node\/([^/]+)\/(archive|unarchive)$/);
+  if (archiveMatch && req.method === "POST") {
+    const slug = safeDecode(archiveMatch[1]);
+    const node = inv.nodes.find((n) => n.slug === slug);
+    if (!node) return json({ error: "no such node" }, 404);
+
+    if (archiveMatch[2] === "unarchive") {
+      node.archived = false;
+      node.archivedOn = undefined;
+      await store.save(inv);
+      return json({ ok: true, node });
+    }
+
+    const body = await readJson<Record<string, any>>(req);
+    const on = typeof body.on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.on) ? body.on : today();
+    // one last good reading before the flag goes up; an unreachable hub archives with what it has
+    const snap = await beszel.snapshot(true);
+    const sys = node.id && snap.ok ? snap.systems.find((s) => s.id === node.id) : null;
+    if (sys) {
+      if (sys.details) {
+        const specs = specsFrom(sys.details);
+        node.cpu = specs.cpu || node.cpu;
+        node.ram = specs.ram || node.ram;
+        node.os = specs.os || node.os;
+        node.cores = specs.cores || node.cores;
+        node.threads = specs.threads || node.threads;
+        node.cpuModel = specs.cpuModel || node.cpuModel;
+        node.arch = specs.arch || node.arch;
+      }
+      const reading = frozenReading(sys);
+      if (reading) {
+        node.lastLive = { at: snap.at, ...reading };
+        const disk = diskSpecOf(sys);
+        if (disk) node.disk = disk;
+      }
+      node.syncedAt = snap.at;
+    }
+    node.archived = true;
+    node.archivedOn = on;
+    // renewsOn is kept: a record now, never a countdown while archived
+    await store.save(inv);
+    return json({ ok: true, node });
   }
 
   // ---- one inventory row

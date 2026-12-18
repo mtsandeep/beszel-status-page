@@ -1,7 +1,7 @@
 /* beszel-status-page — operator console */
 
-import { $, esc, toast, api, confirmModal, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
-import { fmtWhen, fmtTime, fmtAge, fmtUptime } from "./locale.js";
+import { $, esc, toast, api, confirmModal, promptModal, showLogin, showConsole, bindLogin, bindLogout } from "./console.js";
+import { fmtWhen, fmtTime, fmtAge, fmtUptime, fmtDay as fmtDayDate } from "./locale.js";
 
 /** ISO 4217 codes from the runtime */
 const CODES = new Set(typeof Intl !== "undefined" && Intl.supportedValuesOf ? Intl.supportedValuesOf("currency") : []);
@@ -129,6 +129,8 @@ const ICON_X = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusabl
 const ICON_EYE_OFF = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.4 6s1.8-3 4.6-3 4.6 3 4.6 3-1.8 3-4.6 3S1.4 6 1.4 6Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><circle cx="6" cy="6" r="1.25" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M2 10 10 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 const ICON_SAVE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.3 2.3h5.4l2 2v5.4H2.3Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M4.1 2.3v3h3.2v-3M4.1 9.7V6.6h3.8v3.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
 const ICON_TRASH = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.3 3.2h7.4M4.4 3.2V2.1h3.2v1.1M3.3 3.2l.5 6.5h4.4l.5-6.5M5 5v3M7 5v3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_ARCHIVE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.6 2.2h8.8v2H1.6zM2.4 4.2v5.6h7.2V4.2M4.8 6.1h2.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_UNARCHIVE = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.6 2.2h8.8v2H1.6zM2.4 4.2v5.6h7.2V4.2M6 8.4V5.2M6 5.2 4.6 6.6M6 5.2l1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /* ----------------------------------------------------------------- groups */
 /** a node's groups as chips for its form header: a label here, not a control */
@@ -535,8 +537,9 @@ function renderNodes() {
       const fields = FIELDS.map(([key, label, type]) => {
         const val = n[key] ?? "";
         const isNarrow = ["price", "currency", "renewsOn", "boughtOn"].includes(key);
+        const shown = key === "renewsOn" && n.archived ? "last renewal" : label;
         return `<div class="field${isNarrow ? "" : ""}">
-          <label>${label}</label>
+          <label>${shown}</label>
           <input data-key="${key}" type="${type}" value="${esc(val)}" ${
             key === "price"
               ? 'step="0.01" min="0"'
@@ -561,15 +564,26 @@ function renderNodes() {
             n.hidden
               ? `<span class="nf-private" title="hidden from public page" aria-label="hidden from public page" role="img">${ICON_EYE_OFF}</span>`
               : ""
+          }${
+            n.archived
+              ? `<span class="nf-archived" title="archived — data frozen, sync skipped" aria-label="archived">${ICON_ARCHIVE}</span>`
+              : ""
           }${esc(n.label)}<span class="dim">${sysTag(linked, n.id)}</span>${groupChips(n)}</span>
           ${
-            l
-              ? `<span class="status ${l.status === "up" ? "up" : l.status === "down" ? "down" : "unknown"}"><span class="dot"></span>${esc(
-                  l.status,
-                )} · cpu ${l.cpu.toFixed(0)}% · mem ${l.mem.toFixed(0)}% · disk ${l.disk.toFixed(0)}%</span>`
-              : `<span class="status unknown"><span class="dot"></span>not connected</span>`
+            n.archived
+              ? `<span class="status archived"><span class="dot"></span>archived${n.archivedOn ? ` · ${fmtDayDate(n.archivedOn)}` : ""}</span>`
+              : l
+                ? `<span class="status ${l.status === "up" ? "up" : l.status === "down" ? "down" : "unknown"}"><span class="dot"></span>${esc(
+                    l.status,
+                  )} · cpu ${l.cpu.toFixed(0)}% · mem ${l.mem.toFixed(0)}% · disk ${l.disk.toFixed(0)}%</span>`
+                : `<span class="status unknown"><span class="dot"></span>not connected</span>`
           }
           <button type="button" class="btn primary" data-act="save" title="save node" aria-label="save node">${ICON_SAVE}<span>save</span></button>
+          ${
+            n.archived
+              ? `<button type="button" class="btn" data-act="unarchive" title="unarchive node — resumes syncing" aria-label="unarchive node">${ICON_UNARCHIVE}<span>unarchive</span></button>`
+              : `<button type="button" class="btn" data-act="archive" title="archive node — freezes the record" aria-label="archive node">${ICON_ARCHIVE}<span>archive</span></button>`
+          }
           <button type="button" class="btn danger" data-act="del" title="delete node" aria-label="delete node">${ICON_TRASH}<span>del</span></button>
         </div>
 
@@ -838,6 +852,38 @@ function renderNodes() {
       if (!ok) return;
       await api(`/api/admin/node/${encodeURIComponent(slug)}`, { method: "DELETE" });
       toast("deleted");
+      await loadState();
+    });
+
+    // the dialog asks for the date — a retirement that happened last week is dated last week
+    form.querySelector('[data-act="archive"]')?.addEventListener("click", async () => {
+      const on = await promptModal({
+        title: "archive node?",
+        message: `“${slug}” will be frozen as it stands — no more syncs or live readings. The record stays even if its beszel system is deleted, and the renewal date is kept for reference.`,
+        okLabel: "archive node",
+        label: "archived on",
+        value: todayISO(),
+      });
+      if (!on) return;
+      const res = await api(`/api/admin/node/${encodeURIComponent(slug)}/archive`, {
+        method: "POST",
+        body: JSON.stringify({ on }),
+      });
+      if (res.error) return toast(res.error);
+      toast(res.node?.archivedOn ? `archived · ${fmtDayDate(res.node.archivedOn)}` : "archived");
+      await loadState();
+    });
+
+    form.querySelector('[data-act="unarchive"]')?.addEventListener("click", async () => {
+      const ok = await confirmModal({
+        title: "unarchive node?",
+        message: `“${slug}” resumes syncing and live readings on the next refresh. The renewal countdown picks up again from the kept date.`,
+        okLabel: "unarchive node",
+      });
+      if (!ok) return;
+      const res = await api(`/api/admin/node/${encodeURIComponent(slug)}/unarchive`, { method: "POST" });
+      if (res.error) return toast(res.error);
+      toast("unarchived — syncing resumes on the next refresh");
       await loadState();
     });
   });

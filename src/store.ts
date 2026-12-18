@@ -72,6 +72,9 @@ export type Node = {
   notes?: Note[]; // private, admin only — append/edit/remove freely
   hidden?: boolean;
   groups?: string[]; // ids of the groups this node sits in
+  /** frozen row: sync skips it, and the record outlives its beszel system */
+  archived?: boolean;
+  archivedOn?: string; // YYYY-MM-DD
 };
 
 export type Logo = {
@@ -328,6 +331,8 @@ export function normalize(n: any): Node {
     notes: normalizeNotes(n.notes),
     hidden: Boolean(n.hidden),
     groups: normalizeGroupIds(n.groups),
+    archived: Boolean(n.archived),
+    archivedOn: n.archived ? dateStr(n.archivedOn) : undefined,
   };
 }
 

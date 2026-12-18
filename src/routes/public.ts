@@ -26,8 +26,13 @@ export async function handlePublic(req: Request, path: string) {
     const table = prefs.auto ? (await fx.rates()).rates : fx.manualTable(prefs);
     const authed = isAdmin(req);
     const source = snap.mock && !inv.nodes.length ? mockInventory(snap.systems) : inv.nodes;
-    // alphabetical everywhere the inventory is read
-    const visible = source.filter((n) => !n.hidden).sort(byLabel);
+    // alphabetical everywhere the inventory is read; archived rows sink to the end,
+    // keeping the same order among themselves
+    const visible = source
+      .filter((n) => !n.hidden)
+      .sort((a, b) => Number(Boolean(a.archived)) - Number(Boolean(b.archived)) || byLabel(a, b));
+    // the tiles speak for the active fleet: archived rows still render, but never count
+    const counted = visible.filter((n) => !n.archived);
     const show = inv.meta.public;
     // a private group is the operator's: a visitor gets the public ones, and a node that sits
     // only in private groups arrives ungrouped
@@ -57,7 +62,7 @@ export async function handlePublic(req: Request, path: string) {
         link: BESZEL_PROJECT_URL,
         ...(authed ? { hub: beszel.hubUrl() || null } : {}),
       },
-      totals: buildTotals(visible, snap.systems, show, {
+      totals: buildTotals(counted, snap.systems, show, {
         mode: inv.meta.currency.mode,
         base: inv.meta.currency.base,
         rates: table,

@@ -38,6 +38,18 @@ The console owns one timer: `meta.sync`, on by default every 60 minutes (the `LI
 
 It never adds, renames or removes a node — full discovery stays the explicit **Sync** button in the console. The last run, failure and node count are stored in `meta.sync` and shown only in `/admin/settings`; the public projection carries neither that status nor the per-node `syncedAt`.
 
+### Archive
+
+Archive is the retirement switch, next to save and delete in the console's fleet forms. The dialog asks for the archived-on date — a retirement that happened last week is dated last week — and on confirm the row is frozen:
+
+- **No more data.** The scheduled pass, manual Refresh and the Sync button all skip archived rows (`syncExisting`); the public projection never reads the hub for them either — a card draws its frozen `lastLive` reading, never a live one. One last good reading is captured at archive time, so the freeze starts from the freshest data the hub had.
+- **The renewal date becomes a record.** `renewsOn` is left exactly as it was; no roll-forward is ever displayed for an archived row — the public chip is `archived <date>` instead of a countdown, and the row drops out of every fleet tile (spend, next renewal, node and online counts, vCPU/RAM/disk totals). The console relabels the field **last renewal** on archived rows. `boughtOn` stays, so the owned duration freezes at bought → archived-on instead of growing forever.
+- **The row outlives its system.** Deleting the beszel system on the hub changes nothing for an archived row: no `missing from beszel` warning, no duplicate import (its id still claims the system), no up/down pill — a card makes no status claim at all, the table shows a quiet `archived`. The *charts on beszel* link keeps working while the hub still holds the system; once the link is gone, the card shows a `no beszel system` placeholder instead.
+- **Visibility is unchanged.** Archiving is not hiding: whether the row appears on the public page is still the `hide from public page` tick. An unhidden archived row shows its archived chip and frozen bars; a hidden one is simply off the page.
+- **Archived rows order last.** The public list stays alphabetical for the active fleet and sinks archived rows to the end — within each group section in the grouped layout, and in the table under any active sort. The console's own list is unchanged.
+
+Unarchive clears the flag and the date; syncing and readings resume on the next pass or Refresh. The renewal countdown picks up again from the kept date — a past anchor rolls forward, per the usual semantics. Archived rows otherwise edit as usual: notes, price, specs and the beszel link all still save.
+
 ## Layout
 
 ```
