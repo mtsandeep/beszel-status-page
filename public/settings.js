@@ -343,6 +343,7 @@ function renderGroups() {
     ? GROUPS.map((g) => `<div class="groupform" data-id="${esc(g.id)}">
             ${ICON_GROUP}
             <input class="g-name" data-gk="name" value="${esc(g.name)}" maxlength="40" aria-label="group name" />
+            <input class="g-order" data-gk="order" type="number" value="${g.order ?? 0}" step="1" aria-label="group order" />
             <select class="node-pick" data-gk="visibility" aria-label="group visibility">
               <option value="private" ${g.visibility === "private" ? "selected" : ""}>private</option>
               <option value="public" ${g.visibility === "public" ? "selected" : ""}>public</option>
@@ -357,6 +358,8 @@ function renderGroups() {
     const group = () => GROUPS.find((g) => g.id === id);
     const name = row.querySelector('[data-gk="name"]');
     row.querySelector('[data-gk="visibility"]').addEventListener("change", (e) => putGroup(id, { visibility: e.target.value }));
+    // the order number re-draws the list, so rows move the moment it is saved
+    row.querySelector('[data-gk="order"]').addEventListener("change", (e) => putGroup(id, { order: e.target.value }));
     // a name is committed when its box is left, or on enter — and enter commits from here: a box
     // left by script does not always fire `change`, and the rename would quietly be dropped
     let sent = "";
@@ -402,10 +405,11 @@ async function addGroup() {
   if (!name) return input.focus();
   const res = await api("/api/admin/groups", {
     method: "POST",
-    body: JSON.stringify({ name, visibility: $("#group-visibility").value }),
+    body: JSON.stringify({ name, visibility: $("#group-visibility").value, order: $("#group-order").value }),
   });
   if (res.error) return toast(res.error);
   input.value = "";
+  $("#group-order").value = "";
   toast("group added — tick it on the form of each node that belongs to it");
   await loadGroups();
 }

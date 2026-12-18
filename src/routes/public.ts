@@ -67,7 +67,7 @@ export async function handlePublic(req: Request, path: string) {
         base: inv.meta.currency.base,
         rates: table,
       }),
-      // in the order the console lists them
+      // ordered by the operator's order numbers, ties alphabetical
       groups,
       nodes,
     });

@@ -1617,6 +1617,23 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
   border-color: var(--line-hot);
   box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.15);
 }
+/* the order number: same box, a few digits wide */
+.g-order {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+  padding: 6px 8px;
+  width: 68px;
+  border-radius: var(--radius);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.g-order:focus {
+  outline: none;
+  border-color: var(--line-hot);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.15);
+}
 .g-count { margin: 0; margin-right: auto; white-space: nowrap; }
 .groupform .btn { padding: 6px 10px; }
 .group-add {

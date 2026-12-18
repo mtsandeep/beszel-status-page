@@ -147,13 +147,14 @@
           <div id="groups"></div>
           <div class="group-add">
             <input id="group-name" type="text" placeholder="new group…" maxlength="40" autocomplete="off" spellcheck="false" aria-label="new group name" />
+            <input id="group-order" class="g-order" type="number" placeholder="order" step="1" autocomplete="off" aria-label="new group order" />
             <select id="group-visibility" class="node-pick" aria-label="new group visibility">
               <option value="private">private</option>
               <option value="public">public</option>
             </select>
             <button class="btn" id="group-add-btn"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2.2v7.6M2.2 6h7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>add</span></button>
           </div>
-          <p class="settings-hint">a public group shows on the public page; a private one only while you are logged in — its nodes stay public either way. nodes are added to a group from their form in the console.</p>
+          <p class="settings-hint">a public group shows on the public page; a private one only while you are logged in — its nodes stay public either way. the order number arranges the groups on the home page — smaller first, ties alphabetical, 0 for the rest. nodes are added to a group from their form in the console.</p>
         </div>
       <!-- ---------------------------------------------------- beszel access -->
         <div class="panel onboard" data-title="hub">

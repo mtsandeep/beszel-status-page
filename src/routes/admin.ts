@@ -371,6 +371,7 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
       id: store.newGroupId(name, inv.meta.groups.map((g) => g.id)),
       name,
       visibility: visibility as store.GroupVisibility,
+      order: store.normalizeGroupOrder(body.order),
     };
     inv.meta.groups.push(group);
     await store.save(inv);
@@ -388,9 +389,10 @@ async function handleAdminWrite(req: Request, path: string, ctx: Ctx) {
       const prev = inv.meta.groups[idx];
       const name = String(body.name ?? prev.name).trim();
       const visibility = String(body.visibility ?? prev.visibility).trim();
+      const order = body.order === undefined ? prev.order : store.normalizeGroupOrder(body.order);
       const problem = groupProblem(name, visibility, inv.meta.groups, id);
       if (problem) return json({ error: problem }, 400);
-      const group = { ...prev, name, visibility: visibility as store.GroupVisibility };
+      const group = { ...prev, name, visibility: visibility as store.GroupVisibility, order };
       inv.meta.groups[idx] = group;
       await store.save(inv);
       return json({ ok: true, group });

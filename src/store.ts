@@ -23,6 +23,8 @@ export type Group = {
   id: string; // what a node's `groups` points at; made once, kept through renames
   name: string;
   visibility: GroupVisibility;
+  /** where the group sits on the page: smaller shows first, ties alphabetical, 0 is the default */
+  order: number;
 };
 /** a group name is a chip on a card, so it stays short */
 export const MAX_GROUP_NAME = 40;
@@ -105,7 +107,7 @@ export type Meta = {
   /** which field groups the public page may render */
   public: PublicMap;
   currency: CurrencyPrefs;
-  /** the fleet's own clusters, in the order the console lists them */
+  /** the fleet's own clusters, ordered by their order numbers, ties alphabetical */
   groups: Group[];
   /** scheduled refresh of cached specs and last-good readings; admin-only state */
   sync: SyncPrefs;
@@ -359,8 +361,13 @@ export function newGroupId(name: string, taken: Iterable<string>): string {
   return id;
 }
 
-/** the fleet's groups, in file order. An entry is `{ id?, name, visibility? }` — or just a name.
- *  One the file gives no visibility stays private: only an explicit "public" publishes. */
+/** the order groups list themselves in: the operator's number first, ties broken alphabetically */
+export const byGroupOrder = (a: Group, b: Group) =>
+  a.order - b.order || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+
+/** the fleet's groups, ordered by the operator's number, ties alphabetical. An entry is
+ *  `{ id?, name, visibility?, order? }` — or just a name. One the file gives no visibility
+ *  stays private: only an explicit "public" publishes. */
 export function normalizeGroups(raw: unknown): Group[] {
   if (!Array.isArray(raw)) return [];
   const out: Group[] = [];
@@ -369,9 +376,20 @@ export function normalizeGroups(raw: unknown): Group[] {
     const name = String(g.name ?? "").trim().slice(0, MAX_GROUP_NAME);
     const id = str(g.id) || groupSlug(name);
     if (!name || !id || out.some((x) => x.id === id)) continue;
-    out.push({ id, name, visibility: g.visibility === "public" ? "public" : "private" });
+    out.push({
+      id,
+      name,
+      visibility: g.visibility === "public" ? "public" : "private",
+      order: normalizeGroupOrder(g.order),
+    });
   }
-  return out;
+  return out.sort(byGroupOrder);
+}
+
+/** an order number: a whole number in sane bounds, 0 when absent or absurd */
+export function normalizeGroupOrder(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), -999), 999) : 0;
 }
 
 /** a node's groups, cut back to the ones the fleet has */

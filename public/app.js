@@ -462,8 +462,9 @@ function renderAlerts(all) {
   bar.hidden = false;
 }
 
-/** the clusters of the grouped layout, in the order the inventory lists the groups. A node in
- *  several groups sits in each of them; whatever belongs to none closes the list */
+/** the clusters of the grouped layout, in the order the server sends the groups — the
+ *  operator's order numbers, ties alphabetical. A node in several groups sits in each of
+ *  them; whatever belongs to none closes the list */
 function groupSections(shown) {
   const sections = GROUPS.map((group) => ({
     group,
