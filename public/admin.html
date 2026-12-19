@@ -66,12 +66,56 @@
               spellcheck="false"
               aria-label="filter nodes by name, beszel system, provider, plan, location or group"
             />
+            <div class="filter-wrap">
+              <button type="button" class="btn filter-btn" id="filter-btn" aria-haspopup="true" aria-expanded="false" title="filter nodes" aria-label="filter nodes">
+                <svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.6 2.2h8.8L7.3 6.2v3.4L4.7 11V6.2Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="filter-dot" id="filter-dot" hidden></span>
+              </button>
+              <!-- the two dropdowns live on as one popover: the fleet's systems to pick, then the
+                   attribute ticks — servers and filters trade off, one is the whole filter -->
+              <div class="filter-pop" id="filter-pop" hidden>
+                <div class="fp-field" id="fp-servers-wrap">
+                  <span class="fp-label">servers</span>
+                  <div class="fp-dd">
+                    <button type="button" class="fp-dd-btn" id="fp-servers-btn" aria-haspopup="true" aria-expanded="false">
+                      <span id="fp-servers-label">all</span>
+                      <svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
+                    <div class="fp-dd-pop" id="fp-servers-pop" hidden>
+                      <input id="fp-server-search" class="search" type="search" placeholder="find system…" autocomplete="off" spellcheck="false" aria-label="find a system" />
+                      <div class="fp-dd-list" id="fp-server-list"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="fp-row" id="fp-filters">
+                  <div class="fp-field">
+                    <span class="fp-label">visibility</span>
+                    <div class="fp-radios">
+                      <label class="radio"><input type="radio" name="fp-vis" value="" checked />all</label>
+                      <label class="radio"><input type="radio" name="fp-vis" value="public" />public</label>
+                      <label class="radio"><input type="radio" name="fp-vis" value="private" />private</label>
+                    </div>
+                  </div>
+                  <div class="fp-field">
+                    <span class="fp-label">system status</span>
+                    <div class="fp-radios">
+                      <label class="radio"><input type="radio" name="fp-arch" value="" checked />all</label>
+                      <label class="radio"><input type="radio" name="fp-arch" value="active" />active</label>
+                      <label class="radio"><input type="radio" name="fp-arch" value="archived" />archived</label>
+                    </div>
+                  </div>
+                </div>
+                <div class="fp-field" id="fp-groups-wrap" hidden>
+                  <span class="fp-label">groups</span>
+                  <div class="fp-groups" id="fp-groups"></div>
+                </div>
+                <div class="fp-foot">
+                  <button type="button" class="note-act" id="filter-clear" hidden>clear all</button>
+                </div>
+              </div>
+            </div>
+            <span id="filter-chips" class="filter-chips"></span>
             <span id="node-count" class="dim small"></span>
-            <select id="group-pick" class="node-pick" aria-label="show one group" hidden></select>
-            <select id="node-pick" class="node-pick" aria-label="pick a node to edit"></select>
           </div>
-          <!-- the list is one alphabetical run; this names a group while one is picked from the dropdown above -->
-          <div id="group-head" class="group-head" hidden></div>
           <div id="nodes"></div>
         </div>
       </section>

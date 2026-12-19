@@ -7,105 +7,270 @@ import { fmtWhen, fmtTime, fmtAge, fmtUptime, fmtDay as fmtDayDate } from "./loc
 const CODES = new Set(typeof Intl !== "undefined" && Intl.supportedValuesOf ? Intl.supportedValuesOf("currency") : []);
 
 let STATE = null;
+/** what the toolbar's quick box matches: name, beszel system, provider, plan, location, groups */
 let NODE_FILTER = "";
-/** slug picked from the fleet dropdown; "" means every node */
-let NODE_PICK = "";
-/** group picked from the group dropdown; "" means every group */
-let GROUP_PICK = "";
+/** groups the fleet is narrowed down to; empty means every group. "-" is the nodes in no group */
+const GROUP_PICKS = new Set();
+/** "public" = on the public page, "private" = hidden from it; "" means both */
+let VIS_PICK = "";
+/** "active" or "archived"; "" means both */
+let ARCH_PICK = "";
+/** slugs picked in the servers dropdown. The two groups trade off: a server pick clears the
+ *  ticks below, a tick below clears the server picks */
+const SERVER_PICKS = new Set();
 
 const groupsOf = () => STATE?.groups || [];
 const groupById = (id) => groupsOf().find((g) => g.id === id);
 
-/** hide node forms that the dropdowns or the search box rule out */
+/** hide node forms that the popover's rules rule out */
 function applyNodeFilter() {
   const forms = [...document.querySelectorAll(".nodeform")];
   let shown = 0;
   forms.forEach((f) => {
     const hay = (f.dataset.search || f.dataset.label || "").toLowerCase();
-    const picked = !NODE_PICK || f.dataset.slug === NODE_PICK;
     const node = (STATE?.inventory?.nodes || []).find((x) => x.slug === f.dataset.slug);
-    const inGroup = !GROUP_PICK || Boolean(node?.groups?.includes(GROUP_PICK));
+    const groups = node?.groups || [];
+    const inGroup =
+      !GROUP_PICKS.size || groups.some((g) => GROUP_PICKS.has(g)) || (GROUP_PICKS.has("-") && !groups.length);
     // every word typed has to turn up in the row's search text, wherever it falls
-    const hit = picked && inGroup && (!NODE_FILTER || NODE_FILTER.split(/\s+/).every((word) => hay.includes(word)));
+    const hit =
+      (!SERVER_PICKS.size || SERVER_PICKS.has(f.dataset.slug)) &&
+      (!NODE_FILTER || NODE_FILTER.split(/\s+/).every((word) => hay.includes(word))) &&
+      (SERVER_PICKS.size ||
+        (inGroup &&
+          (!VIS_PICK || (VIS_PICK === "public" ? !node?.hidden : Boolean(node?.hidden))) &&
+          (!ARCH_PICK || (ARCH_PICK === "archived" ? Boolean(node?.archived) : !node?.archived))));
     f.style.display = hit ? "" : "none";
     if (hit) shown++;
   });
-  // the forms are one alphabetical list; a heading appears only while one group is picked, naming it
-  const head = $("#group-head");
-  if (head) {
-    const group = groupById(GROUP_PICK);
-    head.hidden = !group;
-    head.innerHTML = group
-      ? `${ICON_GROUP}<span class="group-name">${esc(group.name)}</span>${
-          group.visibility === "private" ? `<span class="group-priv">private</span>` : ""
-        }<span class="group-count">${shown} node${shown === 1 ? "" : "s"}</span>`
-      : "";
-  }
   const el = $("#node-count");
-  if (el) el.textContent = NODE_PICK || GROUP_PICK || NODE_FILTER ? `${shown} of ${forms.length}` : "";
+  if (el) el.textContent = filterActive() ? `${shown} of ${forms.length}` : "";
+  // the dropdown's trigger reads back the picks, however they changed
+  const lbl = $("#fp-servers-label");
+  if (lbl) lbl.textContent = serverPickedLabel();
+  renderFilterChips();
+  syncFilterModes();
 }
+
+/** anything narrowing the fleet right now */
+const filterActive = () => Boolean(NODE_FILTER || SERVER_PICKS.size || GROUP_PICKS.size || VIS_PICK || ARCH_PICK);
+
+/* ------------------------------------------------ filter popover */
+
+/** open the popover, with both lists rebuilt — the inner search starts fresh */
+function openFilterPop() {
+  if ($("#fp-server-search")) $("#fp-server-search").value = "";
+  renderServerChecks();
+  renderGroupChecks();
+  $("#filter-pop").hidden = false;
+  $("#filter-btn").setAttribute("aria-expanded", "true");
+}
+
+function closeFilterPop() {
+  if ($("#filter-pop").hidden) return;
+  // an open servers dropdown closes with it
+  closeServerPop();
+  $("#filter-pop").hidden = true;
+  $("#filter-btn").setAttribute("aria-expanded", "false");
+}
+
+$("#filter-btn")?.addEventListener("click", () => ($("#filter-pop").hidden ? openFilterPop() : closeFilterPop()));
+
+// a click anywhere outside the popover closes it
+document.addEventListener("click", (e) => {
+  if ($("#filter-pop")?.hidden || e.target.closest(".filter-wrap")) return;
+  closeFilterPop();
+});
 
 $("#node-search")?.addEventListener("input", (e) => {
   NODE_FILTER = e.target.value.trim().toLowerCase();
   applyNodeFilter();
 });
 
-const byText = (key) => (a, b) => key(a).localeCompare(key(b), undefined, { sensitivity: "base" });
-/** the fleet's one order, alphabetical — the list reads by label, its dropdown by the name it shows
- *  (the hub's, when there is one). Groups are a label on a node's form and a filter in the group
- *  dropdown, not an order */
-const byLabel = byText((n) => n.label);
-const byPickerName = byText((n) => systemNameOf(n) || n.label);
+/* -------------------------------------------- servers: the multi-tick dropdown */
 
-/** the fleet dropdown: one node at a time, without hunting down the list */
-function fillPicker(nodes) {
-  const sel = $("#node-pick");
-  if (!sel) return;
-  // the hub's name for the row; a row with no system can only show its label
-  const option = (n) => `<option value="${esc(n.slug)}">${esc(systemNameOf(n) || n.label)}</option>`;
-  sel.innerHTML = `<option value="">all nodes (${nodes.length})</option>` + [...nodes].sort(byPickerName).map(option).join("");
-  sel.value = NODE_PICK;
+const serverPop = () => $("#fp-servers-pop");
+
+function closeServerPop() {
+  if (serverPop()?.hidden) return;
+  serverPop().hidden = true;
+  $("#fp-servers-btn").setAttribute("aria-expanded", "false");
 }
 
-/** the group dropdown: one entry per group, with how many nodes sit in it */
-function fillGroupPicker() {
-  const sel = $("#group-pick");
-  if (!sel) return;
+$("#fp-servers-btn")?.addEventListener("click", () => {
+  const pop = serverPop();
+  pop.hidden = !pop.hidden;
+  $("#fp-servers-btn").setAttribute("aria-expanded", String(!pop.hidden));
+  if (!pop.hidden) {
+    renderServerChecks();
+    $("#fp-server-search").focus();
+  }
+});
+
+// a click anywhere outside the servers dropdown closes just it
+document.addEventListener("click", (e) => {
+  if (serverPop()?.hidden || e.target.closest(".fp-dd")) return;
+  closeServerPop();
+});
+
+// typing here narrows the list inside the dropdown, not the fleet
+$("#fp-server-search")?.addEventListener("input", () => renderServerChecks());
+
+/** the dropdown's trigger reads back what is picked */
+const serverPickedLabel = () => {
+  const n = SERVER_PICKS.size;
+  return n ? `${n} server${n === 1 ? "" : "s"}` : "all";
+};
+
+/** the systems, in the fleet's one order, found from within. The hub's name rides along when
+ *  it differs from the label */
+function renderServerChecks() {
+  const nodes = [...(STATE?.inventory?.nodes || [])].sort(byLabel);
+  // a node deleted since cannot stay picked
+  [...SERVER_PICKS].forEach((slug) => !nodes.some((n) => n.slug === slug) && SERVER_PICKS.delete(slug));
+  const q = ($("#fp-server-search")?.value || "").trim().toLowerCase();
+  const shown = q ? nodes.filter((n) => `${n.label} ${systemNameOf(n)}`.toLowerCase().includes(q)) : nodes;
+  $("#fp-server-list").innerHTML = shown.length
+    ? shown
+        .map((n) => {
+          const hub = systemNameOf(n);
+          const name = hub && hub !== n.label ? `${n.label} · ${hub}` : n.label;
+          return `<label class="fp-g"><input type="checkbox" data-fserver="${esc(n.slug)}" ${
+            SERVER_PICKS.has(n.slug) ? "checked" : ""
+          } /><span>${esc(name)}</span></label>`;
+        })
+        .join("")
+    : `<p class="fp-empty">no system named “${esc(q)}”.</p>`;
+  $("#fp-servers-label").textContent = serverPickedLabel();
+  $("#fp-server-list").querySelectorAll("[data-fserver]").forEach((el) =>
+    el.addEventListener("change", () => {
+      if (el.checked) SERVER_PICKS.add(el.dataset.fserver);
+      else SERVER_PICKS.delete(el.dataset.fserver);
+      // a pick of servers is the whole filter: the ticks below give way
+      if (SERVER_PICKS.size) clearFilterPicks();
+      applyNodeFilter();
+    }),
+  );
+}
+
+/** the attribute ticks give way once a server is picked */
+function clearFilterPicks() {
+  VIS_PICK = "";
+  ARCH_PICK = "";
+  GROUP_PICKS.clear();
+  syncFilterControls();
+  // the tick boxes read back the cleared state, not just the state itself
+  renderGroupChecks();
+}
+
+/** and a tick below clears the servers: the filters are the whole filter then */
+function clearServerPicks() {
+  SERVER_PICKS.clear();
+  renderServerChecks();
+}
+
+// the two radio rows; picking "all" clears that axis — and any server picks with it
+document.querySelectorAll('input[name="fp-vis"]').forEach((el) =>
+  el.addEventListener("change", () => {
+    VIS_PICK = el.value;
+    if (SERVER_PICKS.size) clearServerPicks();
+    applyNodeFilter();
+  }),
+);
+document.querySelectorAll('input[name="fp-arch"]').forEach((el) =>
+  el.addEventListener("change", () => {
+    ARCH_PICK = el.value;
+    if (SERVER_PICKS.size) clearServerPicks();
+    applyNodeFilter();
+  }),
+);
+
+/** the group ticks, one chip per group with its node count — plus the ungrouped */
+function renderGroupChecks() {
   const groups = groupsOf();
   const nodes = STATE.inventory.nodes || [];
-  if (!groups.length || !groupById(GROUP_PICK)) GROUP_PICK = "";
-  sel.hidden = !groups.length;
-  sel.innerHTML =
-    `<option value="">all groups (${groups.length})</option>` +
-    groups
-      .map((g) => {
-        const count = nodes.filter((n) => (n.groups || []).includes(g.id)).length;
-        return `<option value="${esc(g.id)}">${esc(g.name)}${g.visibility === "private" ? " · private" : ""} (${count})</option>`;
-      })
-      .join("");
-  sel.value = GROUP_PICK;
+  // a group dropped in settings cannot stay picked; "-" is the ungrouped mark, never a group
+  [...GROUP_PICKS].forEach((id) => id !== "-" && !groupById(id) && GROUP_PICKS.delete(id));
+  const wrap = $("#fp-groups");
+  const chip = (id, name, count, priv) =>
+    `<label class="fp-g${priv ? " private" : ""}"><input type="checkbox" data-fgroup="${esc(id)}" ${
+      GROUP_PICKS.has(id) ? "checked" : ""
+    } /><span>${esc(name)}</span>${priv ? `<span class="gp-priv" title="private">${ICON_LOCK}</span>` : ""}<span class="fp-count">${count}</span></label>`;
+  const rows = groups.map((g) =>
+    chip(g.id, g.name, nodes.filter((n) => (n.groups || []).includes(g.id)).length, g.visibility === "private"),
+  );
+  rows.push(chip("-", "UNGROUPED", nodes.filter((n) => !(n.groups || []).length).length, false));
+  wrap.innerHTML = rows.join("");
+  $("#fp-groups-wrap").hidden = !groups.length;
+  wrap.querySelectorAll("[data-fgroup]").forEach((el) =>
+    el.addEventListener("change", () => {
+      if (el.checked) GROUP_PICKS.add(el.dataset.fgroup);
+      else GROUP_PICKS.delete(el.dataset.fgroup);
+      if (SERVER_PICKS.size) clearServerPicks();
+      applyNodeFilter();
+    }),
+  );
 }
 
-$("#group-pick")?.addEventListener("change", (e) => {
-  GROUP_PICK = e.target.value;
-  // one narrowing at a time: a group and a single node from another would leave nothing to show
-  NODE_PICK = "";
-  if ($("#node-pick")) $("#node-pick").value = "";
+/** the attribute ticks as removable chips beside the icon. Picked servers are not listed here —
+ *  there is no room — the dropdown's own label carries them */
+function renderFilterChips() {
+  const chips = [];
+  GROUP_PICKS.forEach((id) => chips.push({ k: `group:${id}`, label: id === "-" ? "UNGROUPED" : groupById(id)?.name || id }));
+  if (VIS_PICK) chips.push({ k: "vis", label: VIS_PICK });
+  if (ARCH_PICK) chips.push({ k: "arch", label: ARCH_PICK });
+  const wrap = $("#filter-chips");
+  wrap.innerHTML = chips
+    .map(
+      (c) =>
+        `<span class="filter-chip">${esc(c.label)}<button type="button" data-unclear="${esc(c.k)}" aria-label="clear ${esc(
+          c.label,
+        )} filter">${ICON_X}</button></span>`,
+    )
+    .join("");
+  wrap.querySelectorAll("[data-unclear]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.unclear;
+      if (k.startsWith("group:")) GROUP_PICKS.delete(k.slice(6));
+      else if (k === "vis") VIS_PICK = "";
+      else if (k === "arch") ARCH_PICK = "";
+      syncFilterControls();
+      applyNodeFilter();
+    }),
+  );
+  // the dot and clear-all speak for anything narrowing the fleet, servers and search included
+  $("#filter-dot").hidden = !filterActive();
+  $("#filter-clear").hidden = !filterActive();
+}
+
+/** the radios back in step with the state, after a chip or clear-all removed one */
+function syncFilterControls() {
+  document.querySelectorAll('input[name="fp-vis"]').forEach((el) => (el.checked = el.value === VIS_PICK));
+  document.querySelectorAll('input[name="fp-arch"]').forEach((el) => (el.checked = el.value === ARCH_PICK));
+}
+
+/** servers picked: the ticks below step back. The servers dropdown itself never dims — a pick
+ *  in it always clears the ticks, whatever is selected below */
+function syncFilterModes() {
+  const servers = SERVER_PICKS.size > 0;
+  $("#fp-filters")?.classList.toggle("fp-dim", servers);
+  $("#fp-groups-wrap")?.classList.toggle("fp-dim", servers);
+}
+
+$("#filter-clear")?.addEventListener("click", () => {
+  NODE_FILTER = "";
+  SERVER_PICKS.clear();
+  clearFilterPicks();
+  if ($("#node-search")) $("#node-search").value = "";
+  if ($("#fp-server-search")) $("#fp-server-search").value = "";
+  renderServerChecks();
   applyNodeFilter();
 });
 
-$("#node-pick")?.addEventListener("change", (e) => {
-  NODE_PICK = e.target.value;
-  GROUP_PICK = "";
-  if ($("#group-pick")) $("#group-pick").value = "";
-  applyNodeFilter();
-  if (!NODE_PICK) return;
-  const form = document.querySelector(`.nodeform[data-slug="${NODE_PICK.replace(/"/g, '\\"')}"]`);
-  if (!form) return;
-  form.scrollIntoView({ block: "start", behavior: "smooth" });
-  form.classList.add("picked");
-  setTimeout(() => form.classList.remove("picked"), 1600);
-});
+const byText = (key) => (a, b) => key(a).localeCompare(key(b), undefined, { sensitivity: "base" });
+/** the fleet's one order, alphabetical. Groups are a label on a node's form and a tick in the
+ *  filter popover, not an order */
+const byLabel = byText((n) => n.label);
 
 bindLogin(loadState);
 bindLogout();
@@ -117,8 +282,16 @@ async function loadState() {
   if (!STATE || STATE.error) return;
   showConsole();
   renderLink();
-  fillGroupPicker();
+  // picks naming things that no longer exist cannot stay; "-" is the ungrouped mark
+  [...GROUP_PICKS].forEach((id) => id !== "-" && !groupById(id) && GROUP_PICKS.delete(id));
+  const slugs = new Set((STATE.inventory.nodes || []).map((n) => n.slug));
+  [...SERVER_PICKS].forEach((slug) => !slugs.has(slug) && SERVER_PICKS.delete(slug));
   renderNodes();
+  // the open popover's lists are refreshed too
+  if (!$("#filter-pop").hidden) {
+    renderServerChecks();
+    renderGroupChecks();
+  }
 }
 
 const ICON_EXT = `<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M7 2.2h3.4V5.6M10.4 2.2 5 7.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -413,7 +586,10 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('[data-yview="close"]') || e.target.id === "ymodal") return closeYview();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeYview();
+  if (e.key === "Escape") {
+    closeYview();
+    closeFilterPop();
+  }
 });
 
 document.addEventListener("click", async (e) => {
@@ -523,9 +699,7 @@ function renderNodes() {
     return;
   }
 
-  fillPicker(nodes);
-
-  // one alphabetical list; the group dropdown narrows it, and names the group while it does
+  // one alphabetical list, narrowed by the filter popover
   let seq = 0;
   wrap.innerHTML = [...nodes]
     .sort(byLabel)

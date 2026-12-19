@@ -1291,6 +1291,8 @@ body {
   flex-wrap: wrap;
 }
 .console-tools #node-count { margin-left: auto; }
+.console-tools .search { width: 200px; }
+.console-tools .search:focus { width: 240px; }
 .node-pick {
   font-family: var(--mono);
   font-size: 11px;
@@ -1310,20 +1312,141 @@ body {
   box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.12);
 }
 .node-pick option { background: var(--panel-solid); color: var(--ink); }
-.console-tools .search { width: 200px; }
-.console-tools .search:focus { width: 240px; }
+
+/* the fleet filter: one icon, one popover — search, groups, visibility, archived */
+.filter-wrap { position: relative; }
+.filter-btn { position: relative; padding: 7px 9px; }
+.filter-btn[aria-expanded="true"] { border-color: var(--line-hot); color: var(--green); }
+.filter-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--panel-solid);
+}
+.filter-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 320px;
+  max-width: min(86vw, 360px);
+  padding: 14px;
+  background: var(--panel-solid);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.filter-pop .search { width: 100%; }
+.fp-row { display: flex; gap: 18px; flex-wrap: wrap; }
+.fp-field { display: flex; flex-direction: column; gap: 6px; }
+.fp-label { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.fp-radios { display: flex; gap: 12px; flex-wrap: wrap; }
+.fp-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+/* a group tick wears the same chip as the one on a node's form */
+.fp-g {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.fp-g:hover { color: var(--ink); border-color: var(--line-hot); }
+.fp-g:has(input:checked) { color: var(--ink); border-color: var(--line-hot); background: rgba(var(--accent-rgb), 0.06); }
+.fp-g input { accent-color: var(--green); width: 13px; height: 13px; margin: 0; padding: 0; flex: none; cursor: pointer; }
+.fp-g.private { border-style: dashed; }
+.fp-count { color: var(--dimmer); font-size: 10px; }
+/* a private group: just the lock, in the tick's own dashed badge */
+.fp-g .gp-priv { padding: 2px 3px; }
+.fp-g .gp-priv .ico { width: 9px; height: 9px; }
+.fp-foot { display: flex; justify-content: flex-end; min-height: 1em; }
+/* the servers dropdown: a select-like trigger, and a panel with a search and the systems to tick */
+.fp-dd { position: relative; }
+.fp-dd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: var(--well);
+  border: var(--line-w) solid var(--line);
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.fp-dd-btn:hover { border-color: var(--line-hot); }
+.fp-dd-btn .ico { color: var(--dim); flex: none; }
+.fp-dd-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel-solid);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.fp-dd-list { display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow-y: auto; }
+/* the dropdown's own search: always full width, no width animation — the base .search style
+   grows and shrinks on focus, which reads as a glitch inside the small panel */
+.fp-dd-pop .search,
+.fp-dd-pop .search:focus {
+  width: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.fp-empty { margin: 0; font-size: 11px; color: var(--dim); }
+/* whichever half is not the active one steps back */
+.fp-dim { opacity: 0.45; }
+/* applied filters live as removable chips beside the icon */
+.filter-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--green);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius);
+  padding: 3px 5px 3px 8px;
+}
+.filter-chip button {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  color: var(--dim);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.filter-chip button:hover { color: var(--red); }
 @media (max-width: 620px) {
   .console-tools .search { flex: 1 1 100%; width: auto; }
   .console-tools .search:focus { width: auto; }
   .console-tools #node-count { margin-left: 0; }
-  .node-pick { max-width: none; flex: 1 1 auto; }
-}
-
-/* a node chosen from the dropdown flashes once, so the eye finds it */
-.nodeform.picked {
-  outline: 2px solid var(--line-hot);
-  outline-offset: 3px;
-  transition: outline-color 0.4s ease;
+  .filter-pop { left: auto; right: 0; }
 }
 
 .searchbar { display: flex; align-items: center; gap: 12px; margin: -8px 0 18px; }
@@ -1683,9 +1806,6 @@ html[data-theme="paper"] .logo-preview { color: var(--ink); }
 .nf-title .group-chip { cursor: default; margin-left: 6px; }
 .nf-title .group-chip:hover { color: var(--dim); border-color: var(--line); background: transparent; }
 .nf-title .group-chip.private:hover { color: var(--magenta); border-color: rgba(var(--magenta-rgb), 0.4); }
-/* the heading that names the group picked in the fleet's dropdown, above the forms it leaves */
-#group-head { margin: 4px 0 14px; }
-#nodes .nodeform + .group-head { margin-top: 22px; }
 @media (max-width: 620px) {
   .g-name,
   .group-add input { width: 100%; }
